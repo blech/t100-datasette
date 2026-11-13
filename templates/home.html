@@ -39,16 +39,18 @@
       <nav class="views more" aria-label="Airports views">{{ views_line(section_views.airports) }}</nav>
     </section>
 
+    {# airlines and aircraft side by side on a wide screen: heading, text, chart and links lined up across both #}
+    <div class="section-pair">
     <section class="section" aria-labelledby="airlines-heading">
       <h2 id="airlines-heading"><a href="/airlines">Airlines</a></h2>
-      {% if concentration %}{% set c = concentration %}
-      <p class="story">In {{ c.first_year }} the four biggest airlines carried {{ c.first }} of all passengers.
+      {% if concentration or carriers %}{% set c = concentration %}
+      <p class="story">{% if c %}In {{ c.first_year }} the four biggest airlines carried {{ c.first }} of all passengers.
         {% if c.low_year %}As Southwest and other low-cost airlines grew, that fell to {{ c.low }} by {{ c.low_year }}; after a run of mergers it was {{ c.last }} in {{ c.last_year }}.
-        {% else %}By {{ c.last_year }} it was {{ c.last }}.{% endif %}</p>
+        {% else %}By {{ c.last_year }} it was {{ c.last }}.{% endif %}{% endif %}
+        {% if carriers %}The biggest in {{ max_year }}:
+        {% for x in carriers %}{{ x.name }} {{ x.share }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
       {% endif %}
       <div class="graphic chart-box" id="passenger-chart"><p class="graphic-status">Loading chart…</p></div>
-      {% if carriers %}<p class="story">The biggest in {{ max_year }}:
-        {% for x in carriers %}{{ x.name }} {{ x.share }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
       <nav class="views more" aria-label="Airlines views">{{ views_line(section_views.airlines) }}</nav>
     </section>
 
@@ -61,6 +63,7 @@
       <div class="graphic chart-box" id="engine-chart"><p class="graphic-status">Loading chart…</p></div>
       <nav class="views more" aria-label="Aircraft views">{{ views_line(section_views.aircraft) }}</nav>
     </section>
+    </div>
 
     <p class="note">
       Map: the 50 busiest US <span id="map-note-what">airports</span> by passengers in {{ max_year }}; Guam, Saipan and American Samoa are not shown.

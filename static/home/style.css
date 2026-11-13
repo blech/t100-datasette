@@ -101,3 +101,20 @@
 .section > h2 {
   margin: 0 0 8px;
 }
+
+/* Airlines and Aircraft share a row once there is room for two charts: each section's heading, text, chart and links
+   sit in the same four rows (a subgrid), so the charts start level however long the text above them runs */
+@media (min-width: 960px) {
+  .section-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 32px;
+  }
+  .section-pair > .section {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-content: start;
+  }
+}
