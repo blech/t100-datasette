@@ -1,18 +1,18 @@
-airline_id,group_id,group_name,note
-19790,delta,Delta (incl. Northwest),Delta/Northwest merger 2008; BTS: combined traffic data from Jan 2010
-19386,delta,Delta (incl. Northwest),
-19977,united,United (incl. Continental),United/Continental merger 2010; BTS: reported jointly as United from Jan 2012
-19704,united,United (incl. Continental),
-20017,united,United (incl. Continental),Continental Micronesia; BTS: merged into Continental Dec 2010, joint reporting Jan 2011
-19805,american,"American (incl. TWA, US Airways, America West)",American bought TWA 2001; American/US Airways merger 2013; BTS: reported as American from Jul 2015
-20211,american,"American (incl. TWA, US Airways, America West)",TWA
-20355,american,"American (incl. TWA, US Airways, America West)",US Airways (formerly USAir); BTS: combined with America West traffic data Oct 2007
-19982,american,"American (incl. TWA, US Airways, America West)",USAir Shuttle
-19991,american,"American (incl. TWA, US Airways, America West)",America West
-19994,american,"American (incl. TWA, US Airways, America West)",Reno Air (bought by American 1999)
-19393,southwest,Southwest (incl. AirTran),Southwest bought AirTran 2011; BTS: reported jointly as Southwest from Jan 2015
-20437,southwest,Southwest (incl. AirTran),AirTran
-19930,alaska,Alaska (incl. Virgin America),Alaska bought Virgin America 2016; BTS: reported as Alaska from Apr 2018 (Virgin America data ends Mar 2018)
-21171,alaska,Alaska (incl. Virgin America),Virgin America
-20374,expressjet,ExpressJet,Britt Airways then Continental Express then ExpressJet; BTS id to 2011
-20366,expressjet,ExpressJet,Atlantic Southeast Airlines; took the ExpressJet name and Britt's flying in 2012; flew to 2022 (aha! from 2021)
+airline_id,group_id,group_name,includes,note
+19790,delta,Delta,Northwest,Delta/Northwest merger 2008; BTS: combined traffic data from Jan 2010
+19386,delta,Delta,Northwest,
+19977,united,United,Continental,United/Continental merger 2010; BTS: reported jointly as United from Jan 2012
+19704,united,United,Continental,
+20017,united,United,Continental,Continental Micronesia; BTS: merged into Continental Dec 2010
+19805,american,American,"TWA, US Airways, America West",American bought TWA 2001; American/US Airways merger 2013; BTS: reported as American from Jul 2015
+20211,american,American,"TWA, US Airways, America West",TWA
+20355,american,American,"TWA, US Airways, America West",US Airways (formerly USAir); BTS: combined with America West traffic data Oct 2007
+19982,american,American,"TWA, US Airways, America West",USAir Shuttle
+19991,american,American,"TWA, US Airways, America West",America West
+19994,american,American,"TWA, US Airways, America West",Reno Air (bought by American 1999)
+19393,southwest,Southwest,AirTran,Southwest bought AirTran 2011; BTS: reported jointly as Southwest from Jan 2015
+20437,southwest,Southwest,AirTran,AirTran
+19930,alaska,Alaska,Virgin America,Alaska bought Virgin America 2016; BTS: reported as Alaska from Apr 2018 (Virgin America data ends Mar 2018)
+21171,alaska,Alaska,Virgin America,Virgin America
+20374,expressjet,ExpressJet,,Britt Airways then Continental Express then ExpressJet; BTS id to 2011
+20366,expressjet,ExpressJet,,Atlantic Southeast Airlines; took the ExpressJet name and Britt's flying in 2012; flew to 2022 (aha! from 2021)

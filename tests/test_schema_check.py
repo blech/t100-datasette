@@ -36,7 +36,7 @@ def test_a_table_with_an_older_shape_is_reported_by_column(db_path):
     conn = sqlite3.connect(db_path)
     conn.executescript('DROP TABLE carrier_group; CREATE TABLE carrier_group ([airline_id] TEXT, [group_id] TEXT, [group_name] TEXT);')
     body = get_json(make_datasette(db_path), "/-/derived")
-    assert [p for p in body["problems"] if "carrier_group " in p] == ["table carrier_group lacks airline_name"]
+    assert [p for p in body["problems"] if "carrier_group " in p] == ["table carrier_group lacks airline_name, airline_brand, group_includes"]
 
 
 def test_extra_columns_and_tables_are_fine(db_path):
