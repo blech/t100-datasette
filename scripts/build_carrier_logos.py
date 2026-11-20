@@ -112,7 +112,7 @@ def main(db_path):
     for row in ss:
         ss_by_iata.setdefault(row[0], []).append(row)
         ss_by_icao[row[1]] = row
-    if SS_DIR.exists():
+    if ss and SS_DIR.exists():  # without a checkout there is nothing to copy back, so leave the icons already there
         shutil.rmtree(SS_DIR)
     logos = {p.stem for p in LOGOS.glob("*.png")}
     custom = {p.stem for p in CUSTOM.glob("*.png")}

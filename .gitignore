@@ -15,7 +15,9 @@ wheels/
 # Don't commit databases or source CSVs
 *.db
 *.csv
-source_downloads/
+source_downloads/*
+!source_downloads/airlines-codes-airlines.dat
+!source_downloads/list-of-airline-codes-wikipedia.tsv
 
 # SDD workspace scratch
 .superpowers/
