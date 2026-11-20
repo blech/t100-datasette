@@ -13,8 +13,8 @@ airline_id,name,brand,source,note
 20398,American Eagle Airlines,American Eagle,curated,
 20436,Frontier Airlines,Frontier,curated,
 19991,America West Airlines,America West,curated,
-20366,Atlantic Southeast / ExpressJet,ExpressJet,curated,"ExpressJet group, see carrier_groups.csv"
-20211,Trans World Airlines,Trans World,curated,
+20366,Atlantic Southeast / ExpressJet,Atlantic Southeast,curated,"ExpressJet group, see carrier_groups.csv"
+20211,Trans World Airlines,TWA,curated,
 20437,AirTran Airways,,curated,
 19690,Hawaiian Airlines,Hawaiian,curated,
 20452,Republic Airways,,curated,
@@ -143,7 +143,7 @@ airline_id,name,brand,source,note
 19869,Britannia Airways,,generated,
 21361,Air Berlin,,curated,
 20143,Kiwi International Air Lines,Kiwi International,curated,
-21161,Eastern Air Lines (21161),Eastern,generated,same name as another airline; suffixed
+21161,Eastern Air Lines (2006–2024),Eastern,generated,same name as another airline; years active added
 20148,Martinair,,curated,
 20293,Air Georgian,,curated,
 20402,Miami Air International,,curated,
@@ -192,7 +192,7 @@ airline_id,name,brand,source,note
 21356,Jetstar Airways,,curated,
 21416,Jin Air,,curated,
 20291,Air Midwest,,curated,
-21217,Frontier Airlines (21217),Frontier,generated,same name as another airline; suffixed
+21217,Frontier Airlines (2007–2011),Frontier,generated,same name as another airline; years active added
 20305,Pace Airlines,Pace,generated,
 20310,World Atlantic Airlines,World Atlantic,generated,
 20375,First Choice Airways,,generated,
@@ -286,7 +286,7 @@ airline_id,name,brand,source,note
 21587,TAME,,curated,
 20022,Leisure Intl Airways,,generated,
 20323,Warbelow,,generated,
-20386,Pan American World Airways (20386),,curated,same name as another airline; suffixed
+20386,Pan American World Airways (1996–1998),,curated,same name as another airline; years active added
 20105,Empresa Ecuatoriana De Aviacion,,curated,
 19527,Aeroper,,curated,
 21433,Meridiana,,curated,
@@ -317,7 +317,7 @@ airline_id,name,brand,source,note
 20394,Harmony Airways,,curated,
 19524,Guyana Airways,,generated,
 21949,Kenya Airways,,curated,
-22145,Porter Airlines (22145),Porter,curated,same name as another airline; suffixed
+22145,Porter Airlines (2025),Porter,curated,same name as another airline; years active added
 21670,Viva Air Colombia,,curated,
 20399,Planet Airways,,generated,
 21477,Sterling Airways,,generated,
@@ -463,14 +463,14 @@ airline_id,name,brand,source,note
 20044,Aeromonterrey,,generated,
 20121,Air Atlantic Dominicana,,generated,
 20077,Halisa Air,,generated,
-22005,Aviateca (22005),,generated,same name as another airline; suffixed
+22005,Aviateca (2018–2024),,generated,same name as another airline; years active added
 20097,Prestige Airways,,generated,
 21674,Air Antilles Express & Air Guyane,,generated,
 19650,Air Sunshine,,generated,
 20454,Eos Airlines,Eos,curated,
 20419,Aerolineas Nicaraguenses,,generated,
 20438,Air Club International,,generated,
-19511,Sterling Airways (19511),,generated,same name as another airline; suffixed
+19511,Sterling Airways (1990–1993),,generated,same name as another airline; years active added
 21117,TravelspanGT,,generated,
 20413,Skagway Air Service,,curated,
 21939,Primera Air Scandinavia,,generated,
@@ -503,7 +503,7 @@ airline_id,name,brand,source,note
 22107,KENAI AVIATION OPERATIONS,,generated,
 19883,Novair International Airways,,generated,
 19684,Independent Air,,generated,
-20032,Air Europe (20032),,curated,same name as another airline; suffixed
+20032,Air Europe (1993–2001),,curated,same name as another airline; years active added
 20145,Soc.Nouvelle Air Guadeloupe,,generated,
 20173,Kitty Hawk International,,generated,
 20128,Flying Colours Airlines,Flying Colours,generated,
@@ -580,7 +580,7 @@ airline_id,name,brand,source,note
 20157,Swiss World Airways,,generated,
 20194,Arrow Air,,curated,
 22119,Ravn Connect,,generated,
-20161,Britannia Airways (20161),,generated,same name as another airline; suffixed
+20161,Britannia Airways (1998–1999),,generated,same name as another airline; years active added
 20332,Baker Aviation,,curated,
 21969,Harbour Air,,generated,
 22114,Island Wings Charter,,generated,
@@ -745,7 +745,7 @@ airline_id,name,brand,source,note
 19902,Wrangler Aviation,,generated,
 19910,Aerolineas Latinas,,generated,
 19916,Primeras Lineas Uruguays For Intl,,generated,
-19927,Aerosur (19927),,generated,same name as another airline; suffixed
+19927,Aerosur (1990–1991),,generated,same name as another airline; years active added
 19931,Regal Air,,generated,
 19940,Caraven,,generated,
 19942,General Air Cargo,,generated,
@@ -762,11 +762,11 @@ airline_id,name,brand,source,note
 20025,Lineas Aereas Suramerican,,generated,
 20028,Aerochago,,generated,
 20030,Aerolineas Uruguayas,,generated,
-20034,Pacific Intl Airlines (20034),Pacific Intl,generated,same name as another airline; suffixed
+20034,Pacific Intl Airlines (1993–1999),Pacific Intl,generated,same name as another airline; years active added
 20042,Southern Air Transport,,generated,
 20066,Advance Air Charters,,generated,
 20071,Jetall Airways,,generated,
-20075,Aeromar (20075),,curated,same name as another airline; suffixed
+20075,Aeromar (1990–1999),,curated,same name as another airline; years active added
 20079,Brasair Transportes Aereos,,generated,
 20085,Aeromexpress,,curated,
 20089,Serv De Trans Aereos Fuegui,,generated,
@@ -848,6 +848,6 @@ airline_id,name,brand,source,note
 22036,Challenge Airlines (BE),,generated,
 22071,Maleth-Aero,,curated,
 22076,Silk Way Airlines,Silk Way,generated,
-22093,Air Atlanta Europe (22093),,generated,same name as another airline; suffixed
+22093,Air Atlanta Europe (2024),,generated,same name as another airline; years active added
 22095,Romcargo Airline S.R.L,,generated,
 22170,AIRZETA CO,,generated,
