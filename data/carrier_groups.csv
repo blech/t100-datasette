@@ -14,3 +14,5 @@ airline_id,group_id,group_name,note
 20437,southwest,Southwest (incl. AirTran),AirTran
 19930,alaska,Alaska (incl. Virgin America),Alaska bought Virgin America 2016; BTS: reported as Alaska from Apr 2018 (Virgin America data ends Mar 2018)
 21171,alaska,Alaska (incl. Virgin America),Virgin America
+20374,expressjet,ExpressJet,Britt Airways then Continental Express then ExpressJet; BTS id to 2011
+20366,expressjet,ExpressJet,Atlantic Southeast Airlines; took the ExpressJet name and Britt's flying in 2012; flew to 2022 (aha! from 2021)

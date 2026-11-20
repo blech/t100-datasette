@@ -394,3 +394,12 @@ def test_an_aircraft_carrier_year_from_before_member_airlines_is_recreated_with_
     conn.execute("CREATE TABLE aircraft_carrier_year (aircraft TEXT, year INTEGER, group_id TEXT, group_name TEXT)")
     create_schema(conn)
     assert "airline_id" in [r[1] for r in conn.execute("PRAGMA table_info(aircraft_carrier_year)")]
+
+
+def test_the_shipped_groups_file_joins_the_two_expressjet_airlines():
+    import csv
+    from pathlib import Path
+    rows = list(csv.DictReader(open(Path(__file__).resolve().parent.parent / "data" / "carrier_groups.csv", newline="")))
+    by_airline = {r["airline_id"]: r["group_id"] for r in rows}
+    assert by_airline["20374"] == by_airline["20366"] == "expressjet"
+    assert not any(r["group_id"].isdigit() for r in rows)
