@@ -4,7 +4,7 @@
 
 **Goal:** Airline names come from a committed, editable CSV loaded at rebuild time; an ExpressJet group exists; no Python or JavaScript regex turns BTS names into display text.
 
-**Architecture:** `data/carrier_names.csv` is loaded by `rebuild_carrier_groups`, which already fills `carrier_group.airline_name` (read by ~11 canned queries and the plugin). A new `carrier_group.airline_brand` column carries the short chart label. Queries and JS stop transforming names. The regex code and its tests are deleted last.
+**Architecture:** `data/carrier_names.csv` is loaded by `rebuild_carrier_groups`, which already fills `carrier_group.airline_name` (read by ~11 canned queries and the plugin). New `carrier_group` columns carry the short chart label (`airline_brand`) and what a merged group includes (`group_includes`, shown as "(incl. Northwest)" on group pages). Queries and JS stop transforming names. The regex code and its tests are deleted last.
 
 **Tech Stack:** Python/sqlite3 (`build_database.py`), Datasette canned queries (`datasette.yml`), plain ES modules, pytest, `node --test`.
 
@@ -16,7 +16,7 @@
 - No logos/icons work: nothing under `static/icons/` is tracked, no submodules.
 - Do not edit `templates/changelog.html`.
 - Port 8808 is the user's server: never stop it; use 8818 for your own, and never run a rebuild against `t100.db` (work on a copy in the scratchpad).
-- New tables/columns must exist on the Fly volume before a code deploy: `carrier_group.airline_brand` is added through `_ADDED_COLUMNS` (see Task 3) and the final report says so.
+- New tables/columns must exist on the Fly volume before a code deploy: `carrier_group.airline_brand` and `group_includes` are added through `_ADDED_COLUMNS` (see Task 3) and the final report says so.
 - Numbers go through `static/common/numbers.js`; no `#rrggbb` literals outside the allowed colour files.
 - Keep README.md in step.
 - Commit trailers on every commit: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_01B6VfZVXHEiMDPptrszqb5G`.
@@ -29,7 +29,8 @@
 - Two airlines with the same display name stay distinguishable on a chart.
 - The ExpressJet group appears on `/airlines/mergers`, on `/airlines/expressjet`, and its two members keep their own pages.
 - The front page chart keeps its labels ("Delta", "American", "United", "Southwest").
-- `/airlines/21351` (Volaris) still reads "Volaris" in the breadcrumb and footnote with the regexes gone.
+- `/airlines/21351` (Volaris) still reads "Volaris" in the breadcrumb and footnote with the regexes gone, and its page still says "Listed by BTS as Concesionaria Vuela … (Volaris)" under the heading.
+- A group page reads "Delta (incl. Northwest)" in its heading and title; chart and matrix labels read "Delta".
 
 ---
 
@@ -66,23 +67,23 @@
 ### Task 3: Names in the database
 
 **Files:**
-- Modify: `build_database.py` (`carrier_group` schema line ~98, `_ADDED_COLUMNS` line ~219, `rebuild_carrier_groups`), `schema.sql` (regenerate, do not hand edit; follow how the file is generated), `data/carrier_groups.csv` (drop the "(incl. …)" suffix from `group_name`).
+- Modify: `build_database.py` (`carrier_group` schema line ~98, `_ADDED_COLUMNS` line ~219, `rebuild_carrier_groups`), `schema.sql` (regenerate, do not hand edit; follow how the file is generated), `data/carrier_groups.csv` (`group_name` becomes the plain name and a new `includes` column holds the rest: `Northwest`, `Continental`, `TWA, US Airways, America West`, `AirTran`, `Virgin America`; ExpressJet's is blank).
 - Create: `data/carrier_names.csv` (header only for now: `airline_id,name,brand,source,note`).
 - Test: `tests/test_rollups.py`, `tests/test_schema_check.py` if it pins columns.
 
 **Interfaces:**
-- Produces: `rebuild_carrier_groups(conn, groups_path=None, names_path=None) -> int`. `carrier_group` rows become `(airline_id, group_id, group_name, airline_name, airline_brand)`. For an airline in `names_path`: `airline_name = name or BTS name`, `airline_brand = brand or airline_name`. For an unlisted airline (not in `carrier_groups.csv`): `group_name = airline_name`. For a listed one: `group_name` from `carrier_groups.csv`, unchanged.
+- Produces: `rebuild_carrier_groups(conn, groups_path=None, names_path=None) -> int`. `carrier_group` rows become `(airline_id, group_id, group_name, airline_name, airline_brand, group_includes)`; `group_includes` is the groups file's `includes` text (empty for an unlisted airline). For an airline in `names_path`: `airline_name = name or BTS name`, `airline_brand = brand or airline_name`. For an unlisted airline (not in `carrier_groups.csv`): `group_name = airline_name`. For a listed one: `group_name` from `carrier_groups.csv`, unchanged.
 
 - [ ] **Step 1: Write failing tests** in `tests/test_rollups.py`, using `add_carriers` and temp CSVs via `tmp_path`:
   - `test_an_airlines_name_comes_from_the_names_file`: carrier `("1","e1","Hyannis Air Service, Inc. dba Cape Air")`, names file row `1,Cape Air,,curated,` → `airline_name == "Cape Air"`, `airline_brand == "Cape Air"`, `group_name == "Cape Air"`.
   - `test_a_brand_in_the_names_file_is_kept`: row `2,"Delta Air Lines",Delta,curated,` → brand "Delta", name "Delta Air Lines".
   - `test_an_airline_missing_from_the_names_file_keeps_its_bts_name`: no row → name and brand equal the BTS name.
   - `test_names_with_commas_quotes_and_accents_survive`: `3,"Aero, ""Méx"" Inc",,curated,`.
-  - `test_a_listed_group_keeps_the_group_name_from_the_groups_file`: groups file row for airline 4 → `group_name` is the groups file's, `airline_name` is the names file's.
-  - `test_a_database_made_before_the_brand_column_still_rebuilds`: create `carrier_group` with the old four columns in a fresh DB, call `create_schema`, assert `airline_brand` now exists (this exercises `_ADDED_COLUMNS`).
+  - `test_a_listed_group_keeps_the_group_name_from_the_groups_file`: groups file row for airline 4 (`includes` "Northwest") → `group_name` is the groups file's plain name, `group_includes == "Northwest"`, `airline_name` is the names file's.
+  - `test_a_database_made_before_the_brand_column_still_rebuilds`: create `carrier_group` with the old four columns in a fresh DB, call `create_schema`, assert `airline_brand` and `group_includes` now exist (this exercises `_ADDED_COLUMNS`).
 - [ ] **Step 2:** Run them; Expected: FAIL (no `names_path` argument, no column).
-- [ ] **Step 3:** Implement in `build_database.py`: add `[airline_brand] TEXT` to the `carrier_group` CREATE and `("carrier_group", "airline_brand")` to `_ADDED_COLUMNS`; load `names_path or DATA_DIR / "carrier_names.csv"` with `csv.DictReader` (missing file means no names, not an error); build rows as in Interfaces; change the INSERT to five placeholders. Regenerate `schema.sql` the way the repo does (see `schema.sql` header / `tests/test_schema_check.py`).
-- [ ] **Step 4:** In `data/carrier_groups.csv` replace each `group_name` with the plain name: `Delta`, `United`, `American`, `Southwest`, `Alaska` (ExpressJet already plain). Run `uv run pytest -q`; fix any test that asserted the old "(incl. …)" text by updating its expectation to the plain name (list them in the commit message).
+- [ ] **Step 3:** Implement in `build_database.py`: add `[airline_brand] TEXT, [group_includes] TEXT` to the `carrier_group` CREATE and both to `_ADDED_COLUMNS`; load `names_path or DATA_DIR / "carrier_names.csv"` with `csv.DictReader` (missing file means no names, not an error); build rows as in Interfaces; change the INSERT to six placeholders. Regenerate `schema.sql` the way the repo does (see `schema.sql` header / `tests/test_schema_check.py`).
+- [ ] **Step 4:** In `data/carrier_groups.csv` set each `group_name` to the plain name (`Delta`, `United`, `American`, `Southwest`, `Alaska`) and add the `includes` column (header `airline_id,group_id,group_name,includes,note`; the loader reads by header name). Run `uv run pytest -q`; fix any test that asserted the old "(incl. …)" text by updating its expectation to the plain name (list them in the commit message).
 - [ ] **Step 5:** Run `uv run pytest -q`; Expected: PASS. Commit `build_database.py schema.sql data/carrier_names.csv data/carrier_groups.csv tests/` (explicit paths).
 
 ### Task 4: Seed `carrier_names.csv` and the review gate
@@ -126,13 +127,13 @@
 **Files:**
 - Modify: `plugins/t100_globe.py` (delete `LEGAL_ENDING`, `short_airline_name`, `DBA`, `FORMER`, `MAINLINE_BRANDS`, `LEGAL_ENDINGS`, `ROOMY`, `short_name`; stop calling them at the lines near 376, 496, 716, 1091, 1108, 1168; the `re.sub(r"\s*\(incl\..*?\)"…)` at ~716).
 - Delete: `tests/test_short_names.py`; remove `short_airline_name` tests from `tests/test_home_stories.py`.
-- Modify: `templates/_foreign_airline_note.html`, `plugins/t100_globe.py` `resolve_airline`/`airline_crumbs`: the "short name" is simply `name`.
+- Modify: `templates/_foreign_airline_note.html`, `templates/airline.html`, `templates/airline_changes.html`, `templates/airline_routes.html`, `templates/airline_aircraft.html`, `templates/airline_globe.html` (whichever show the heading or title), `plugins/t100_globe.py` `resolve_airline`/`airline_crumbs`: the "short name" is simply `name`; `resolve_airline` also returns `includes` (the group's `group_includes`, "" for a single airline) and `bts_name` (for a single airline: `SELECT MIN(unique_carrier_name) FROM carriers WHERE airline_id = ?`; "" for a group), and each member gets `bts_name` the same way.
 - Test: `tests/test_views_pages.py` (the Volaris tests from commit e36f6e8 stay and must still pass, with the fixture's `carrier_group.airline_name` set to "Volaris").
 
 **Interfaces:**
-- Produces: `resolve_airline` returns `name` as the display name (already display-ready from the database); the `short_name` key is removed and templates use `name`.
+- Produces: `resolve_airline` returns `name` (display-ready), `includes`, `bts_name`; the `short_name` key is removed. A group page's `<h1>` and `<title>` read `name` plus ` (incl. {{ includes }})` when `includes` is set (the suffix in `<span class="includes">`); "One of the airlines counted together as" links to the group with the same suffix; breadcrumbs use plain `name`. A single airline's page shows `<p class="related" id="full-name">Listed by BTS as {{ bts_name }}</p>` under the heading when `bts_name` differs from `name`, rendered by the server.
 
-- [ ] **Step 1: Change tests first:** update the Volaris fixture (`put_volaris`) so `carrier_group.airline_name` is `"Volaris"` and the `carrier_group_year.group_name` is `"Volaris"`; the breadcrumb and footnote assertions stay. Add `test_the_plugin_has_no_name_regexes` that reads `plugins/t100_globe.py` and asserts it contains none of `LEGAL_ENDING`, `short_name`, `short_airline_name`, `dba`.
+- [ ] **Step 1: Change tests first:** add `test_a_group_page_says_what_it_includes` (put two airlines in group `delta` with `group_includes` "Northwest"; `/airlines/delta` has `Delta` and `(incl. Northwest)` in the `<h1>` and `<title>`; the breadcrumb has `Delta` without the suffix) and `test_a_single_airlines_page_names_it_as_bts_does` (`/airlines/21351` contains `Listed by BTS as Concesionaria Vuela Compania De Aviacion SA de CV (Volaris)` rendered in the HTML, not by script; a group page has no such line). Update the Volaris fixture (`put_volaris`) so `carrier_group.airline_name` is `"Volaris"` and the `carrier_group_year.group_name` is `"Volaris"`; the breadcrumb and footnote assertions stay. Add `test_the_plugin_has_no_name_regexes` that reads `plugins/t100_globe.py` and asserts it contains none of `LEGAL_ENDING`, `short_name`, `short_airline_name`, `dba`.
 - [ ] **Step 2:** Run `uv run pytest tests/test_views_pages.py tests/test_home_stories.py -q`; Expected: FAIL on the new assertion only.
 - [ ] **Step 3:** Delete the code and update the call sites; `carrier_shares` uses `r["airline_name"]` directly; the group-name site at ~716 uses `r["group_name"]`.
 - [ ] **Step 4:** `uv run pytest -q`; Expected: PASS.
@@ -142,7 +143,7 @@
 
 **Files:**
 - Delete: `static/charts/src/names.js`, `static/charts/test/names.test.js`.
-- Modify: `static/charts/airline.js`, `airlineglobe.js`, `airport.js`, `family.js`, `rollup.js`, `routepage.js`, `static/charts/src/airline.js` (stop importing `shortName`/`shortNames`/`shortenField`; use the names the queries return; remove the "Listed by BTS as" heading logic in `airline.js` `nameHeading`, and `#full-name` in `templates/airline.html` and `templates/airline_changes.html`, since the name shown is now the stored one; the full BTS name stays available in `carriers`).
+- Modify: `static/charts/airline.js`, `airlineglobe.js`, `airport.js`, `family.js`, `rollup.js`, `routepage.js`, `static/charts/src/airline.js` (stop importing `shortName`/`shortNames`/`shortenField`; use the names the queries return; delete `nameHeading`'s shortening in `airline.js`: the server now renders the heading and the "Listed by BTS as" line (Task 6); member links keep `title` set from the server-rendered `bts_name`).
 - Test: update `static/charts/test/*.test.js` that imported or asserted the shortening; add `static/charts/test/no-name-regexes.test.js`.
 
 **Interfaces:**

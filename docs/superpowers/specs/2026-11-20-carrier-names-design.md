@@ -28,7 +28,8 @@ BTS names airlines by legal entity ("Concesionaria Vuela Compania De Aviacion SA
 ## The design
 - `data/carrier_names.csv`: `airline_id,name,brand,source,note`. `name` is the display name; `brand` is the short series label for charts (blank means the same as `name`); `source` is `curated` (from `carrier_logo` confidence good/override) or `generated` (the old regex output, run once and reviewed). Seeded once from the existing database by a throwaway script that is not committed.
 - `carrier_group` gains `airline_brand`. `airline_name` becomes the display name (CSV, else BTS name). An unlisted airline's `group_name` is its display name.
-- `data/carrier_groups.csv` `group_name` loses the "(incl. …)" suffix ("Delta", not "Delta (incl. Northwest)"). The group page's "Counted together" list already says what a group includes. This is the one visible loss: the "Highlighting Delta (incl. Northwest)" line on route and family pages reads "Highlighting Delta".
+- `data/carrier_groups.csv` keeps the plain group name in `group_name` and gains an `includes` column ("Northwest"); `carrier_group.group_includes` carries it. Group pages show "Delta (incl. Northwest)" in their heading and title and when other pages say a pair is counted together, because it tells a reader this is a group, not a successor airline; charts and matrices use the plain name. (User's call, 2026-11-20.)
+- The BTS name stays on a single airline's page as "Listed by BTS as …", rendered by the server (User's call, 2026-11-20).
 - Queries that feed the front-page chart and the Mergers page return `airline_brand`; their JS uses it where it called `brand()`.
 - Duplicates: where two airline ids with flights share a name, the seed script suffixes the airline id so labels stay distinct; the user can edit.
 - Review gate: the user reads the top ~100 airlines by passengers in the CSV and edits before the final commit.
