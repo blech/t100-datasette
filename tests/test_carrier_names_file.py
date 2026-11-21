@@ -47,3 +47,17 @@ def test_a_few_names_are_as_people_know_them():
     assert not any(w in by_id["20374"]["name"] for w in ("Inc", "dba"))
     cape = [r for r in by_id.values() if "Cape Air" in r["name"]]
     assert cape and not any("dba" in r["name"].lower() or "Inc" in r["name"] for r in cape)
+
+
+def test_every_row_of_a_group_agrees_on_its_name_includes_and_kind():
+    from build_database import group_problems
+    assert group_problems(groups()) == []
+
+
+def test_group_problems_names_a_group_whose_rows_disagree():
+    from build_database import group_problems
+    rows = [dict(airline_id="1", group_id="g", group_name="G", includes="X", kind="merger"),
+            dict(airline_id="2", group_id="g", group_name="G", includes="", kind="merger"),
+            dict(airline_id="3", group_id="h", group_name="H", includes="", kind="takeover")]
+    problems = group_problems(rows)
+    assert len(problems) == 2 and "group g" in problems[0] and "takeover" in problems[1]

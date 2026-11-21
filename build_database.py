@@ -411,6 +411,20 @@ def rebuild_type_year(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM type_year").fetchone()[0]
 
 
+def group_problems(rows) -> list:
+    """Rows of carrier_groups.csv -> what's wrong with them: a group whose rows disagree on its name, what it includes or its kind
+    (the pages read these from any one row), or a kind that isn't merger or same-airline."""
+    seen, problems = {}, []
+    for r in rows:
+        values = (r["group_name"], r.get("includes") or "", (r.get("kind") or "merger").strip())
+        if values[2] not in ("merger", "same-airline"):
+            problems.append(f"{r['airline_id']}: kind must be merger or same-airline, not {values[2]}")
+        first = seen.setdefault(r["group_id"], (r["airline_id"], values))
+        if first[1] != values:
+            problems.append(f"group {r['group_id']}: airline {r['airline_id']} differs from {first[0]} in its name, includes or kind")
+    return problems
+
+
 def rebuild_carrier_groups(conn: sqlite3.Connection, groups_path=None, names_path=None) -> int:
     """Map every airline_id to a merger-aware group and a display name.
 
@@ -419,14 +433,15 @@ def rebuild_carrier_groups(conn: sqlite3.Connection, groups_path=None, names_pat
     or lists without a name, keeps the name BTS gives it."""
     create_schema(conn)
     with open(groups_path or DATA_DIR / "carrier_groups.csv", newline="", encoding="utf-8") as f:
-        listed = {r["airline_id"]: (r["group_id"], r["group_name"], r.get("includes") or "", (r.get("kind") or "merger").strip()) for r in csv.DictReader(f)}
+        group_rows = list(csv.DictReader(f))
+    problems = group_problems(group_rows)
+    if problems:
+        raise ValueError("carrier_groups.csv: " + "; ".join(problems))
+    listed = {r["airline_id"]: (r["group_id"], r["group_name"], r.get("includes") or "", (r.get("kind") or "merger").strip()) for r in group_rows}
     numeric = sorted({v[0] for v in listed.values() if v[0].isdigit()})
     if numeric:
         # /airlines/<id> serves both merged groups and single airlines (by their numeric airline id), so a group's id must be a word
         raise ValueError(f"group ids in carrier_groups.csv must not be numbers: {', '.join(numeric)}")
-    bad = sorted({v[3] for v in listed.values()} - {"merger", "same-airline"})
-    if bad:
-        raise ValueError(f"kind in carrier_groups.csv must be merger or same-airline, not: {', '.join(bad)}")
     names_file = Path(names_path or DATA_DIR / "carrier_names.csv")
     named = {}
     if names_file.exists():
