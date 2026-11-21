@@ -9,6 +9,7 @@ from urllib.parse import parse_qsl, urlencode
 
 from datasette import hookimpl
 from datasette.utils.asgi import NotFound, Response
+from markupsafe import Markup
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from t100_direction import DIRECTION_CHOICES_AIRPORT, DIRECTION_CHOICES_ROUTE, parse_dir, route_count_word, route_heading  # noqa: E402
@@ -89,7 +90,7 @@ def trail(datasette, *steps):
 async def airport(datasette, code):
     """The airports row of a reporting airport, by its code, or None."""
     row = (await database(datasette).execute(
-        "SELECT icao, code, name, city, country, first_year, last_year FROM airport_info WHERE code = ? AND reporting = 1 AND placeholder = 0", [code])).first()
+        "SELECT icao, code, name, city, country, country_code, first_year, last_year FROM airport_info WHERE code = ? AND reporting = 1 AND placeholder = 0", [code])).first()
     return dict(row) if row else None
 
 
@@ -160,7 +161,7 @@ def europe_view(template, crumb):
             "max_year": last,
             "crumbs": trail(datasette, *steps),
             "foreign": False,
-            "label": " · ".join(p for p in (info["name"], ", ".join(x for x in (info["city"], info["country"]) if x)) if p),
+            "label": airport_label(info),
             "rank_line": "",
             "dir": dir,
             "count_word": "Passengers",
@@ -184,6 +185,18 @@ def europe_view(template, crumb):
         return Response.html(html)
 
     return view
+
+
+def airport_label(info):
+    """An airport's subtitle: its name, then city and country, the country linked to its page in the year the airport's
+    pages open on (the last year most countries have, or the airport's own last one)."""
+    country = info["country"]
+    slug = COUNTRY_SLUG.get(info["country_code"])
+    if country and slug:
+        year = DEFAULT_YEAR if info["first_year"] <= DEFAULT_YEAR <= info["last_year"] else info["last_year"]
+        country = Markup('<a href="{}/countries/{}?year={}">{}</a>').format(BASE, slug, year, country)
+    place = Markup(", ").join(x for x in (info["city"], country) if x)
+    return Markup(" · ").join(p for p in (info["name"], place) if p)
 
 
 def combined(code):

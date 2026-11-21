@@ -672,3 +672,11 @@ def test_the_site_search_works_with_a_european_database_from_before_its_index(bo
 
 def test_the_site_search_finds_nothing_for_nothing(both):
     assert site_search(both) == [] and site_search(both, "") == []
+
+
+@pytest.mark.parametrize("path", ["", "/destinations", "/changes", "/distances"])
+def test_a_european_airports_country_links_to_the_countrys_page(both, path):
+    # LHR reports 2019-2020, so the page opens on its last year, not 2024
+    subtitle = re.search(r'<p class="intro" id="subtitle">(.*?)</p>', get(both, f"/airports/europe/LHR{path}").text).group(1)
+    assert subtitle == ('London Heathrow Airport · London, '
+                        '<a href="/airports/europe/countries/united-kingdom?year=2020">United Kingdom</a>')
