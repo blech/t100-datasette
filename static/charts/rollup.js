@@ -2,7 +2,7 @@ import * as Plot from '/static/charts/vendor/plot.js';
 import { useLabelTips, attachLabelTips } from '/static/charts/labeltips.js';
 import { airportTip, groupTip } from '/static/charts/src/labels.js';
 import { setDataLink } from '/static/common/datalink.js';
-import { buildMatrix, buildCityMatrix, shareKey, amountKey, disclosureArrows, ARROW_SLOT, labelMargin, textWidth, pointerReach, placeKey, fullYears, MATRIX_MEASURES as MEASURES, matrixMeasures, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
+import { buildMatrix, buildCityMatrix, shareKey, amountKey, disclosureArrows, ARROW_SLOT, labelMargin, textWidth, pointerReach, placeKey, fullYears, MATRIX_MEASURES as MEASURES, matrixMeasures, axisLabel, measureFormat, codeLabels, CODE_LABELS, CODE_FONT } from '/static/charts/src/matrix.js';
 import { FLIGHTS, defaultFlights, settle } from '/static/charts/src/flights.js';
 import { setMenus } from '/static/common/menus.js';
 import { rollupRows, routeRows, topRouteRows, topMarketRows, marketKey, marketLabel, marketPath, marketPairRows, rowsChoice, bandRange, BAND_FROM, BAND_TO, slugify } from '/static/charts/src/rollup.js';
@@ -277,7 +277,8 @@ function draw() {
   const labelEvery = years.length <= 15 ? 1 : 5;
   const data = res.cells.map((c) => ({ ...c, year: String(c.year), ...(byYear ? { href: familyHref(c.dest, c.year) } : {}) }));
   const width = Math.min(box.clientWidth || 900, 1200);
-  const marginLeft = labelMargin(res.dests.map(labelOf), textWidth(box)); // as wide as the longest label, from airport codes to airline names
+  const codes = codeLabels(kind); // airport codes or pairs of them, in B612 Mono
+  const marginLeft = labelMargin(res.dests.map(labelOf), codes ? textWidth(box, CODE_FONT) : textWidth(box)); // as wide as the longest label, from airport codes to airline names
   const chart = Plot.plot({
     width,
     height: res.dests.length * ROW_PX + 90,
@@ -293,7 +294,7 @@ function draw() {
     marks: [
       Plot.cell(data, { x: 'year', y: 'dest', fill: fillField(), href: 'href' }),
       Plot.cell(data, Plot.pointer({ x: 'year', y: 'dest', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, maxRadius: pointerReach({ width, marginLeft, years: years.length, rowPx: ROW_PX }) })),
-      Plot.text(res.dests.map((d) => ({ dest: d, label: labelOf(d), href: familyHref(d, byYear ? rankYear() : null), title: titleOf(d) })), { y: 'dest', text: 'label', title: 'title', href: 'href', frameAnchor: 'left', textAnchor: 'end', dx: -8, fill: 'currentColor' }),
+      Plot.text(res.dests.map((d) => ({ dest: d, label: labelOf(d), href: familyHref(d, byYear ? rankYear() : null), title: titleOf(d) })), { y: 'dest', text: 'label', title: 'title', href: 'href', frameAnchor: 'left', textAnchor: 'end', dx: -8, fill: 'currentColor', ...(codes ? { className: CODE_LABELS } : {}) }),
     ],
   });
   placeKey($('matrix-key'), chart);

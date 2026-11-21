@@ -155,12 +155,20 @@ export function placeKey(box, chart) {
 }
 
 // a label's width in px as the page's 12px type sets it, for labelMargin (a browser's canvas; null where there isn't one)
-export function textWidth(box) {
+export function textWidth(box, family = typeof getComputedStyle !== 'undefined' ? getComputedStyle(box).fontFamily : '') {
   const ctx = typeof document !== 'undefined' && document.createElement('canvas').getContext('2d');
   if (!ctx) return undefined;
-  ctx.font = `12px ${getComputedStyle(box).fontFamily}`;
+  ctx.font = `12px ${family}`;
   return (t) => ctx.measureText(t).width;
 }
+
+// a flat matrix whose rows are airport codes, or pairs of them ("JFK ↔ LAX"), sets them in B612 Mono, as the site's other codes
+// are: the airports and routes over time, an airport's destinations (`kind` 'destinations'), an airline's routes and a city
+// pair's airport pairs. CODE_LABELS is the label mark's class (fonts.css), CODE_FONT the family to measure them in
+const CODE_KINDS = new Set(['airports', 'toproutes', 'routes', 'citypair', 'destinations']);
+export const codeLabels = (kind) => CODE_KINDS.has(kind);
+export const CODE_LABELS = 'code-labels';
+export const CODE_FONT = '"B612 Mono", ui-monospace, monospace';
 
 // Same grid, but airports in one BTS city market are one row (or aircraft in one family: rows with a `group_label` name their group). A group can be opened (`open` lists market ids),
 // which puts its airports on rows directly beneath.
