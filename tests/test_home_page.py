@@ -14,7 +14,7 @@ def load(db_path):
         dict(year=y, aircraft_group=g, distance_band=3000, domestic=0, service_class="F", deps=d, seats=0, passengers=0, freight=0)
         for y, g, d in [(1990, "6", 19), (1990, "8", 81), (2025, "6", 94), (2025, "8", 6)]])
     put(db_path, "carrier_group_year", [carrier(1990, "A", 50), carrier(1990, "B", 50), carrier(2025, "A", 60), carrier(2025, "B", 40)])
-    put(db_path, "carrier_group", [dict(airline_id="A", group_id="A", group_name="A", airline_name="Alpha Airlines Inc.")])
+    put(db_path, "carrier_group", [dict(airline_id="A", group_id="A", group_name="A", airline_name="Alpha Airlines")])
 
 
 def test_home_page_tells_the_three_stories(ds, db_path):

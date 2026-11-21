@@ -323,57 +323,11 @@ def concentration_story(rows, first, last):
             "low": percent(shares[low_year]) if dip else None, "last_year": last, "last": percent(shares[last])}
 
 
-LEGAL_ENDING = re.compile(r"[\s,]+(?:Inc\.?|Co\.?|LLC|L\.L\.C\.|Corp\.?|Corporation|Ltd\.?)$")
-
-
-def short_airline_name(name):
-    """"Southwest Airlines Co." -> "Southwest Airlines": BTS's legal names without the legal ending."""
-    previous = None
-    while previous != name:
-        previous, name = name, LEGAL_ENDING.sub("", name).strip()
-    return name
-
-
-# The name people know an airline by: BTS names the legal entity ("Hyannis Air Service, Inc. dba Cape Air").
-# This is static/charts/src/names.js shortName, rule for rule; tests/test_short_names.py checks the two agree.
-DBA = re.compile(r"\s*,?\s*(?:d/b/a/?|d/ba|dba|t/a)\s+", re.I)
-FORMER = re.compile(r"\s+f/k/a\s+.*$", re.I)
-MAINLINE_BRANDS = re.compile(r"^(united|delta|american|us airways|alaska)\b", re.I)  # a trade name that is another airline's brand says less than the legal name
-_SA = r"s\.?\s?a\.?(?:\s*de\s*c\.?\s?v\.?)?"
-LEGAL_ENDINGS = re.compile(
-    r"(?:[\s,]+(?:inc\.?|incorporated|llc|l\.l\.c\.|ltda?\.?|limited|corp\.?|corporation|co\.|plc|gmbh|mbh|pty\.?|pte\.?|n\.v\.|nv|" + _SA + r"|s\.p\.a\.?|a/s|ag))+[\s.,]*$",
-    re.I)
-ROOMY = 28
-
-
-def short_name(full):
-    original = name = str(full or "").strip()
-    if not name:
-        return name
-    name = re.sub(r"\s*\(incl\..*\)\s*$", "", name)
-    name = re.sub(r"\s*\(subsidiary[^)]*\)\s*$", "", name, flags=re.I)
-    name = re.sub(r"\s*\([^)]{1,6}\)\s*$", lambda m: "" if len(original) > len(m.group(0)) else m.group(0), name)
-    name = FORMER.sub("", name)
-    parts = DBA.split(name)
-    if len(parts) > 1:
-        brand = LEGAL_ENDINGS.sub("", parts[1]).strip()
-        name = brand if len(brand) >= 6 and not MAINLINE_BRANDS.match(brand) else parts[0]
-    out = LEGAL_ENDINGS.sub("", name)
-    out = re.sub(r"[\s,.]+$", "", out)
-    out = re.sub(r"\s{2,}", " ", out).strip() or name
-    volaris = re.match(r"^(.{20,}?)\s*\(([A-Za-z]{5,})\)$", out)
-    if volaris and len(out) > ROOMY:
-        out = volaris.group(2)
-    if len(out) > ROOMY:
-        out = re.sub(r"\bInternational\b", "Intl", out)
-    return out
-
-
 def carrier_shares(rows):
-    """top_carriers rows -> short names and one-decimal shares."""
+    """top_carriers rows -> names and one-decimal shares."""
     if not rows:
         return None
-    return [{"name": short_airline_name(r["airline_name"]), "share": percent(r["share"], 1)} for r in rows]
+    return [{"name": r["airline_name"], "share": percent(r["share"], 1)} for r in rows]
 
 def airport_direction(request):
     """What an airport page needs to say which way it counts: the direction, its word for the flight count and the choices."""
@@ -493,7 +447,7 @@ def dedicated_rows(rows, measure):
     """dedicated_airports rows -> table rows with the shares and totals as the page prints them (freight in short tons, not pounds)."""
     scale = LB_PER_SHORT_TON if measure == "freight" else 1
     return [{"code": r["airport"], "city": r["city"], "size_rank": r["size_rank"],
-             "airline": short_airline_name(r["group_name"]), "airline_id": r["group_id"],
+             "airline": r["group_name"], "airline_id": r["group_id"],
              "share": percent(r["share"], 1), "airline_total": prose_count(r["airline_total"] / scale), "total": prose_count(r["total"] / scale)}
             for r in rows]
 
@@ -713,7 +667,7 @@ def rank_sentences(code, year, rows, size_limit=SIZE_RANK_LIMIT, dedicated_limit
     for measure, noun, verb in (("passengers", "passenger flights", "carrying {} of its passengers"), ("freight", "freight", "carrying {} of it")):
         r = by.get(measure)
         if r and r["dedicated_rank"] and r["dedicated_rank"] <= dedicated_limit:
-            airline = re.sub(r"\s*\(incl\..*?\)", "", short_airline_name(r["group_name"]))   # "Southwest (incl. AirTran)" is just Southwest here
+            airline = r["group_name"]
             dedicated.append((measure, noun, ordinal(r["dedicated_rank"]), airline, percent(r["share"], 1), verb))
     if dedicated:
         link = f"/airports/dedicated?year={year}"   # the first mention links to the page that ranks them
@@ -1085,13 +1039,20 @@ async def resolve_airline(datasette, slug):
         """,
         [slug],
     )).rows
+    async def bts_name(airline_id):
+        row = (await db.execute("SELECT MIN(unique_carrier_name) FROM carriers WHERE airline_id = ?", [airline_id])).first()
+        return (row[0] if row else None) or ""
+
     if members:
         group_name = (await db.execute("SELECT group_name FROM carrier_group_year WHERE group_id = ? GROUP BY group_name ORDER BY MAX(year) DESC LIMIT 1", [slug])).first()[0]
+        includes = (await db.execute("SELECT MAX(group_includes) FROM carrier_group WHERE group_id = ?", [slug])).first()[0] or ""
+        listed = [{"id": m[0], "name": m[1], "first_year": m[2], "last_year": m[3], "bts_name": await bts_name(m[0])} for m in members]
         return {
-            "group": slug, "airline": "", "name": group_name, "short_name": short_name(group_name), "parent": None,
+            "group": slug, "airline": "", "name": group_name, "includes": includes, "parent": None,
+            "bts_name": listed[0]["bts_name"] if len(listed) == 1 else "",
             "foreign": await is_foreign_airline(datasette, [m[0] for m in members]),
             "first_year": min(m[2] for m in members), "last_year": max(m[3] for m in members),
-            "members": [{"id": m[0], "name": m[1], "first_year": m[2], "last_year": m[3]} for m in members] if len(members) > 1 else [],
+            "members": listed if len(members) > 1 else [],
         }
     # one airline inside a merged group
     row = (await db.execute(
@@ -1105,7 +1066,8 @@ async def resolve_airline(datasette, slug):
     if row is None:
         raise NotFound(f"No airline {slug}")
     return {
-        "group": row[0], "airline": slug, "name": row[2], "short_name": short_name(row[2]), "parent": {"id": row[0], "name": row[1], "short_name": short_name(row[1])},
+        "group": row[0], "airline": slug, "name": row[2], "includes": "", "bts_name": await bts_name(slug),
+        "parent": {"id": row[0], "name": row[1], "includes": (await db.execute("SELECT MAX(group_includes) FROM carrier_group WHERE group_id = ?", [row[0]])).first()[0] or ""},
         "foreign": await is_foreign_airline(datasette, [slug]),
         "first_year": row[3], "last_year": row[4], "members": [],
     }
@@ -1114,9 +1076,9 @@ async def resolve_airline(datasette, slug):
 def airline_crumbs(datasette, info, *tail):
     steps = [("airlines", "/airlines")]
     if info["parent"]:
-        steps.append((info["parent"]["short_name"], f"/airlines/{info['parent']['id']}"))
+        steps.append((info["parent"]["name"], f"/airlines/{info['parent']['id']}"))
     own = info["airline"] or info["group"]
-    steps.append((info["short_name"], f"/airlines/{own}" if tail else None))
+    steps.append((info["name"], f"/airlines/{own}" if tail else None))
     return trail(datasette, *steps, *tail)
 
 
@@ -1165,7 +1127,7 @@ def reporting_2002(rows):
     for airline_id, name, before, after, next_year in rows:
         was, now, then = before / 9, after / 3, next_year / 12
         if airline_id != "unknown" and min(now, then) >= max(10, 1.5 * was):
-            found[airline_id] = {"name": short_airline_name(name or airline_id), "before": was, "after": now}
+            found[airline_id] = {"name": name or airline_id, "before": was, "after": now}
     return found
 
 

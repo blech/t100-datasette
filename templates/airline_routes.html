@@ -1,6 +1,6 @@
 {% extends "t100_base.html" %}
 
-{% block title %}{{ name }} · routes{% endblock %}
+{% block title %}{{ name }}{% if includes %} (incl. {{ includes }}){% endif %} · routes{% endblock %}
 {% block styles %}
   <link rel="stylesheet" href="/static/charts/style.css">
 {% endblock %}
@@ -13,10 +13,10 @@
 {% block body_attrs %} data-kind="routes" data-group="{{ group }}" data-airline="{{ airline }}" data-latest-year="{{ last_year }}"{% endblock %}
 
 {% block content %}
-    <h1 id="airline-name">{{ name }}</h1>
+    <h1 id="airline-name">{{ name }} {%- if includes %} <span class="includes">(incl. {{ includes }})</span>{% endif %}</h1>
     <p class="intro">
       The airport pairs {{ name }} flew from {{ first_year }} to {{ last_year }}, busiest first, {{ "each direction its own row" if each else "with both directions counted together" }}.
-      {% if parent %}One of the airlines counted together as <a href="/airlines/{{ parent.id }}">{{ parent.name }}</a>.{% endif %}
+      {% if parent %}One of the airlines counted together as <a href="/airlines/{{ parent.id }}">{{ parent.name }}{% if parent.includes %} <span class="includes">(incl. {{ parent.includes }})</span>{% endif %}</a>.{% endif %}
       {% if members %}Counts {{ members|map(attribute="name")|join(", ") }} together for every year.{% endif %}
     </p>
     {% set what = "its routes elsewhere aren't shown" %}{% include "_foreign_airline_note.html" %}

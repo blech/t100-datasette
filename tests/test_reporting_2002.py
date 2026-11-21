@@ -10,7 +10,7 @@ from tests.test_rollups import add_carriers, flight
 # (airline_id, name, Jan-Sep 2002, Oct-Dec 2002, 2003): domestic all-cargo departures, as REPORTING_2002_SQL gives them
 def test_only_airlines_whose_flying_jumps_and_stays_get_the_note():
     found = reporting_2002([
-        ("20107", "Federal Express Corporation", 0, 74331, 281093),  # none before, then a lot
+        ("20107", "Federal Express", 0, 74331, 281093),  # none before, then a lot
         ("19874", "Air Transport International", 1, 1766, 6620),    # almost none before
         ("20095", "World Airways Inc.", 358, 335, 517),              # a busy fourth quarter, back down in 2003
         ("20190", "Southern Air Inc.", 88, 281, 109),                # up at the end of 2002, not in 2003
