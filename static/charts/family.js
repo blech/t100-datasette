@@ -6,7 +6,6 @@ import { setMenus } from '/static/common/menus.js';
 import { buildFamilySeries, hasVersions, slugify, SPLIT_LABEL } from '/static/charts/src/rollup.js';
 import { aircraftHref, airlinesLink } from '/static/charts/src/aircraft.js';
 import { seriesColours, isDark } from '/static/common/palette.js';
-import { shortNames } from '/static/charts/src/names.js';
 import { parseSpan, yearDomain } from '/static/charts/src/span.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
@@ -144,10 +143,6 @@ async function main() {
   for (const [k, label] of Object.entries(MATRIX_MEASURES)) measure.append(new Option(label.toLowerCase(), k));
   try {
     rows = (await fetchRows(queryUrl(query, { [param]: subject }))).rows;
-    if (rows.some((r) => r.group_name)) {
-      const shorts = shortNames(rows.map((r) => r.group_name));
-      rows = rows.map((r) => ({ ...r, group_name: shorts.get(r.group_name) }));
-    }
   } catch (err) {
     console.error(err);
     $('family-chart').textContent = 'Could not load the chart data.';

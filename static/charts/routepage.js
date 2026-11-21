@@ -1,5 +1,4 @@
 import * as Plot from '/static/charts/vendor/plot.js';
-import { shortenField } from '/static/charts/src/names.js';
 import { slugify } from '/static/charts/src/rollup.js';
 import { buildSeries, aggregateTable, labelFor, splitsByCarrier, MEASURES, SPLITS } from '/static/charts/src/series.js';
 import { formatCount, formatTons, exactCount, millionsAxis } from '/static/common/numbers.js';
@@ -52,7 +51,6 @@ function carryQuery() {
 
 let allRows = [];   // the route, every year
 let viewRows = [];  // the rows behind the chart and table: all years, or one year by month
-const fullNames = new Map(); // short carrier name -> BTS's full name
 
 function pushState() {
   const q = new URLSearchParams(location.search);
@@ -215,7 +213,7 @@ function drawTable() {
   for (const t of aggregateTable(viewRows, state.split)) {
     const tr = document.createElement('tr');
     const names = state.split === 'none' ? [cell('All', 'left')] : [
-      ...(t.carrier !== null ? [linkCell(t.carrier, t.groupId && `/airlines/${t.groupId}`, `${fullNames.get(t.carrier) || t.carrier}: all of this airline's flying`)] : []),
+      ...(t.carrier !== null ? [linkCell(t.carrier, t.groupId && `/airlines/${t.groupId}`, `${t.carrier}: all of this airline's flying`)] : []),
       ...(t.aircraft !== null ? [linkCell(t.aircraft, t.family && `/aircraft/${slugify(t.family)}${t.groupId ? `?split=airline&highlight=airline:${t.groupId}` : ''}`, `${t.family}, all versions`)] : []),
     ];
     tr.append(
@@ -261,8 +259,8 @@ async function main() {
       const monthly = await fetchRows(queryUrl('route_year', { origin, dest, year, dir }));
       viewRows = monthly.rows;
     }
-    // long legal names ("Hyannis Air Service, Inc. dba Cape Air") crowd the chart and table: show short ones, keep the full as hover text
-    for (const [short, full] of shortenField([allRows, viewRows], 'carrier')) fullNames.set(short, full);
+    // the route queries give BTS's name for the carrier (carrier) and the one people know (airline_name), which the chart and table use
+    for (const r of new Set([...allRows, ...viewRows])) r.carrier = r.airline_name;
   } catch (err) {
     console.error(err);
     $('status').textContent = 'Could not load the data. Try again in a moment.';

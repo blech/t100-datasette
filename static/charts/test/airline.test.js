@@ -77,15 +77,15 @@ test('centreOf points at the middle of the routes, and at the US when there are 
   assert.deepEqual(centreOf([]), [-96, 38]);
 });
 
-test('airlineOptions offers each airline once under its short name, with years, full name and any parent as the hint', () => {
+test('airlineOptions offers each airline once under its stored name, with years and any parent as the hint', () => {
   const opts = airlineOptions([
-    { id: '21618', name: 'Spirit Airlines Inc.', parent: '', first_year: 2012, last_year: 2025, deps: 5 },
-    { id: '19790', name: 'Delta Air Lines Inc.', parent: 'Delta (incl. Northwest)', first_year: 1990, last_year: 2025, deps: 3 },
-    { id: '19790', name: 'Delta Air Lines Inc.', parent: 'Delta (incl. Northwest)', first_year: 1990, last_year: 2019, deps: 1 },
+    { id: '21618', name: 'Spirit Airlines', parent: '', first_year: 2012, last_year: 2025, deps: 5 },
+    { id: '19790', name: 'Delta Air Lines', parent: 'Delta', first_year: 1990, last_year: 2025, deps: 3 },
+    { id: '19790', name: 'Delta Air Lines', parent: 'Delta', first_year: 1990, last_year: 2019, deps: 1 },
   ]);
   assert.deepEqual(opts.map((o) => o.value), ['Spirit Airlines', 'Delta Air Lines']);
-  assert.equal(opts[0].hint, '2012–2025 · Spirit Airlines Inc.');
-  assert.equal(opts[1].hint, '1990–2025 · Delta Air Lines Inc. · part of Delta');
+  assert.equal(opts[0].hint, '2012–2025');
+  assert.equal(opts[1].hint, '1990–2025 · part of Delta');
 });
 
 test('findAirline matches the picked name, ignoring case, and refuses a partial or ambiguous one', () => {

@@ -5,7 +5,6 @@ import { FLIGHTS, defaultFlights, settle, offeredBy } from '/static/charts/src/f
 import { setMenus, offerOnly } from '/static/common/menus.js';
 import { classifyRoutes, summariseRoutes, formatYearMonth } from '/static/charts/src/airline.js';
 import { pairsGone, flownText, mostText } from '/static/charts/src/gone.js';
-import { shortName } from '/static/charts/src/names.js';
 import { parseSpan, yearDomain } from '/static/charts/src/span.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
@@ -37,7 +36,6 @@ let detail = [];
 let places = new Map();
 let routes = [];
 let gone = []; // pairs dropped at any point (carrier_routes_gone): dropped, or added and dropped again in between
-const memberLabel = (name) => shortName(name);
 
 const unit = (m) => MATRIX_MEASURES[m].toLowerCase();
 const plot = (box, options, popover) => {
@@ -134,7 +132,7 @@ function drawTable() {
     const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; return td; };
     const deps = (n) => { const td = cell(formatCount(n), 'num'); td.title = `${exactCount(n)} ${word}`; return td; };
     const most = () => { const td = cell(mostText(r), 'num'); td.title = `${exactCount(r.peakDeps)} ${word} in ${r.peakYear}`; return td; };
-    tr.append(routeCell(r), ...(isGroup ? [cell(r.airlines.map(memberLabel).join(', '), 'left')] : []), deps(r.deps_a),
+    tr.append(routeCell(r), ...(isGroup ? [cell(r.airlines.join(', '), 'left')] : []), deps(r.deps_a),
       ...(isGone ? [most(), cell(flownText(r), 'left')] : [deps(r.deps_b), cell(formatYearMonth(status === 'added' ? r.first_ym : r.last_ym), 'left')]));
     return tr;
   }));
@@ -163,21 +161,6 @@ async function loadChanges() {
   drawTable();
 }
 
-// the page is rendered with BTS's full name; show the short one as the heading and keep the full one underneath
-function nameHeading() {
-  for (const a of document.querySelectorAll('.members a[data-name]')) {
-    a.title = a.dataset.name;
-    a.textContent = shortName(a.dataset.name);
-  }
-  const h1 = $('airline-name');
-  const full = h1.textContent.trim();
-  const short = shortName(full);
-  if (short === full) return;
-  h1.textContent = short;
-  $('full-name').textContent = `Listed by BTS as ${full}`;
-  $('full-name').hidden = false;
-}
-
 // links to the airline's other views keep the settings in the query (min, from and to, span)
 function carryQuery() {
   for (const a of document.querySelectorAll('nav.views a')) a.search = location.search;
@@ -200,7 +183,6 @@ async function main() {
     location.replace(`/airlines/${airline || group}/changes${location.search}`);
     return;
   }
-  nameHeading();
   const qs = new URLSearchParams(location.search);
   if ([...$('al-min').options].some((o) => o.value === qs.get('min'))) $('al-min').value = qs.get('min');
   if (hasSize) {

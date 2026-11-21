@@ -1,4 +1,3 @@
-import { shortName, shortNames } from './names.js';
 import { compareYears } from '../../globe/src/compare.js';
 
 // Rows from carrier_route_changes (one per airport pair and member airline, with departures in years A and B) ->
@@ -110,7 +109,7 @@ export function centreOf(routes) {
 }
 
 // Rows from airline_list (each group, and each member of a merged group) -> what the search box offers, the biggest first.
-// `value` is the short name (what gets typed into the box), `hint` the years and full name (which the box also searches).
+// `value` is the name (what gets typed into the box), `hint` the years and what it is part of (which the box also searches).
 export function airlineOptions(rows) {
   const latest = new Map();
   for (const r of rows) {
@@ -118,11 +117,9 @@ export function airlineOptions(rows) {
     if (!had || r.last_year > had.last_year) latest.set(r.id, r);
   }
   const entries = [...latest.values()];
-  const shorts = shortNames(entries.map((r) => r.name));
   return entries.map((r) => {
-    const value = shorts.get(r.name);
-    const notes = [value === r.name ? '' : r.name, r.parent ? `part of ${shortName(r.parent)}` : ''].filter(Boolean);
-    return { id: r.id, value, hint: [`${r.first_year}–${r.last_year}`, ...notes].join(' · ') };
+    const notes = r.parent ? [`part of ${r.parent}`] : [];
+    return { id: r.id, value: r.name, hint: [`${r.first_year}–${r.last_year}`, ...notes].join(' · ') };
   });
 }
 

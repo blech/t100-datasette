@@ -6,7 +6,6 @@ import { setMenus, offerOnly } from '/static/common/menus.js';
 import { sizeSeries, placeCounts, classifyChanges, summariseChanges, airlineList, changeSort, sortChanges } from '/static/charts/src/airport.js';
 import { formatYearMonth } from '/static/charts/src/airline.js';
 import { airportGone, flownText, mostText } from '/static/charts/src/gone.js';
-import { shortName } from '/static/charts/src/names.js';
 import { airportTip } from '/static/charts/src/labels.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
@@ -78,9 +77,8 @@ function drawSize() {
   const res = sizeSeries(size, { measure, flights, split });
   const box = $('size-chart');
   if (!res.points.length) { box.textContent = `No ${unit(measure)} for this selection.`; return; }
-  const names = split === 'airline' ? res.series.map((n) => (n === 'Other' ? n : shortName(n))) : res.series;
-  const nameOf = new Map(res.series.map((n, i) => [n, names[i]]));
-  const data = res.points.map((p) => ({ year: String(p.year), series: nameOf.get(p.series), value: p.value }));
+  const names = res.series;
+  const data = res.points.map((p) => ({ year: String(p.year), series: p.series, value: p.value }));
   const p = palette(isDark());
   const colour = split === 'airline' ? seriesColours(names, isDark())
     : { domain: names, range: names.map((n) => (split === 'kind' ? p.kind[n] : p.service[n])) };
@@ -219,8 +217,8 @@ function goneRows(show) {
 function nameCell(show, id, name) {
   const td = cell('', 'left');
   if (show === 'airlines') {
-    if (id === 'unknown') td.textContent = shortName(name);
-    else td.append(Object.assign(document.createElement('a'), { href: `/airlines/${id}`, textContent: shortName(name), title: name }));
+    if (id === 'unknown') td.textContent = name;
+    else td.append(Object.assign(document.createElement('a'), { href: `/airlines/${id}`, textContent: name }));
   } else {
     // the code at a fixed width, so the places beside it line up as a column of their own
     td.append(Object.assign(document.createElement('a'), { href: `/airports/${origin}/${id}`, textContent: id, className: 'code', title: airportTip(id, airportInfo) }),
@@ -254,7 +252,7 @@ async function drawTable() {
       const most = cell(mostText(x), 'num');
       most.title = `${exactCount(x.peakDeps)} ${word} in ${x.peakYear}`;
       return [nameCell(show, x.code, x.name), deps(x.deps_a), most,
-        show === 'airlines' ? cell(exactCount(x.places), 'num') : cell(airlineList(x.members.map(shortName)), 'left'), cell(flownText(x), 'left')];
+        show === 'airlines' ? cell(exactCount(x.places), 'num') : cell(airlineList(x.members), 'left'), cell(flownText(x), 'left')];
     };
   } else {
     setDataLink('airport_changes', { origin, a, b, group: '', dir });
@@ -264,7 +262,7 @@ async function drawTable() {
       [third, show === 'airlines' ? 'num' : 'left'], [show === 'airlines' ? `${when} here` : when, 'left', 'when']];
     row = (x) => (show === 'airlines'
       ? [nameCell(show, x.id, x.name), deps(x.deps_a), deps(x.deps_b), cell(exactCount(x.places), 'num'), cell(String(x.year), 'left')]
-      : [nameCell(show, x.code, x.city), deps(x.deps_a), deps(x.deps_b), cell(airlineList(x.airlines.map(shortName)), 'left'), cell(formatYearMonth(x.ym), 'left')]);
+      : [nameCell(show, x.code, x.city), deps(x.deps_a), deps(x.deps_b), cell(airlineList(x.airlines), 'left'), cell(formatYearMonth(x.ym), 'left')]);
   }
   const shown = sortChanges(items, status, sorted);
   const sortable = ['a', 'b', 'peak', 'when'].filter((k) => changeSort(status, k) === k);

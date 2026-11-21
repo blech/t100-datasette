@@ -9,7 +9,6 @@ import { rollupRows, airlineGroupRows, pickOrder, routeRows, topRouteRows, topMa
 import { aircraftHref, carriedSearch, airlineSearch, rowLabel } from '/static/charts/src/aircraft.js';
 import { sharedQuery } from '/static/charts/src/airlines.js';
 import { tableHref, countrySlug, TABLE_PATHS } from '/static/landing/src/table.js';
-import { shortNames } from '/static/charts/src/names.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { attachPopover } from '/static/common/popover.js';
 import { formatCount, millionsAxis } from '/static/common/numbers.js';
@@ -433,7 +432,6 @@ async function main() {
     if (airports) airportInfo = new Map(airports.rows.map((r) => [r.code, r]));
     if (aircraftLike) aircraftInfo = new Map(rows.map((r) => [r.aircraft, { name: r.aircraft_name, maker: r.maker, aircraft_kind: r.aircraft_kind }]));
     if (kind === 'airlines') {
-      shorts = shortNames([...rows.map((r) => r.group_name), ...rows.map((r) => r.airline_name)]);
       airlineNames = new Map(rows.map((r) => [r.airline_id, r.airline_name]));
     }
     if (res.truncated) $('rank-note').textContent = 'Too many rows: some are missing from this chart.';
