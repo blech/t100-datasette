@@ -484,3 +484,11 @@ def test_carrier_routes_gone_counts_both_directions_together_or_each_as_flown(ds
     gone = lambda each: sorted((r["origin"], r["dest"], r["year"]) for r in get_json(ds, f"/t100/carrier_routes_gone.json?_shape=objects&group=dl&airline=&a=2015&b=2019&min=12&each={each}")["rows"])
     assert gone("") == []  # the pair is still flown in 2019, the other way
     assert gone("each") == [("SFO", "SEA", 2015)]  # SFO to SEA is not
+
+
+def test_carrier_member_by_year_returns_the_stored_brand(ds, db_path):
+    put(db_path, "carrier_group_year", [member(2005, "19790", "delta", 300), member(2005, "99999", "solo", 5)])
+    put(db_path, "carrier_group", [dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines", airline_brand="Delta")])
+    rows = {r["airline_id"]: r for r in get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects")["rows"]}
+    assert (rows["19790"]["airline_name"], rows["19790"]["airline_brand"]) == ("Delta Air Lines", "Delta")
+    assert rows["99999"]["airline_brand"] == "Solo"   # no carrier_group row: its group's name, as airline_name

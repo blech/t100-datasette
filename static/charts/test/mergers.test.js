@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { shade, mergerBands } from '../src/mergers.js';
 import { airlineColours, OTHER_AIRLINES } from '../../home/src/airlines.js';
 
-const m = (year, airline_id, group_id, airline_name, passengers, extra = {}) =>
-  ({ year, airline_id, group_id, group_name: group_id, airline_name, service: 'domestic', kind: 'passenger', passengers, ...extra });
+// the chart labels come from airline_brand; airline_name is the longer name, which must make no difference
+const m = (year, airline_id, group_id, airline_brand, passengers, extra = {}) =>
+  ({ year, airline_id, group_id, group_name: group_id, airline_name: `${airline_brand} Legal Name Ltd.`, airline_brand, service: 'domestic', kind: 'passenger', passengers, ...extra });
 
 // Delta absorbed Northwest (gone by 2025), American absorbed US Airways, Spirit stands alone
 const rows = [
-  m(2005, '19790', 'delta', 'Delta Air Lines Inc.', 300), m(2025, '19790', 'delta', 'Delta Air Lines Inc.', 500),
-  m(2005, '19386', 'delta', 'Northwest Airlines Inc.', 100),
-  m(2005, '19805', 'american', 'American Airlines Inc.', 200), m(2025, '19805', 'american', 'American Airlines Inc.', 400),
-  m(2005, '20355', 'american', 'US Airways Inc.', 150),
-  m(2005, '20416', '20416', 'Spirit Air Lines', 20), m(2025, '20416', '20416', 'Spirit Air Lines', 50),
-  m(2025, '19790', 'delta', 'Delta Air Lines Inc.', 7, { service: 'international' }), // another row of the same airline and year adds up
+  m(2005, '19790', 'delta', 'Delta', 300), m(2025, '19790', 'delta', 'Delta', 500),
+  m(2005, '19386', 'delta', 'Northwest', 100),
+  m(2005, '19805', 'american', 'American', 200), m(2025, '19805', 'american', 'American', 400),
+  m(2005, '20355', 'american', 'US Airways', 150),
+  m(2005, '20416', '20416', 'Spirit', 20), m(2025, '20416', '20416', 'Spirit', 50),
+  m(2025, '19790', 'delta', 'Delta', 7, { service: 'international' }), // another row of the same airline and year adds up
 ];
 
 test('shade mixes a colour toward white', () => {
@@ -63,8 +64,8 @@ test('an absorbed airline is a lighter shade of its survivor\'s colour', () => {
 
 test('bands stack without gaps when an absorbed airline overlaps its survivor in time', () => {
   const overlap = [
-    m(2016, '19930', 'alaska', 'Alaska Airlines Inc.', 100), m(2017, '19930', 'alaska', 'Alaska Airlines Inc.', 110), m(2018, '19930', 'alaska', 'Alaska Airlines Inc.', 160),
-    m(2016, '21171', 'alaska', 'Virgin America Inc.', 30), m(2017, '21171', 'alaska', 'Virgin America Inc.', 40),
+    m(2016, '19930', 'alaska', 'Alaska', 100), m(2017, '19930', 'alaska', 'Alaska', 110), m(2018, '19930', 'alaska', 'Alaska', 160),
+    m(2016, '21171', 'alaska', 'Virgin America', 30), m(2017, '21171', 'alaska', 'Virgin America', 40),
   ];
   const { bands } = mergerBands(overlap);
   for (const year of [2016, 2017, 2018]) {
@@ -75,7 +76,7 @@ test('bands stack without gaps when an absorbed airline overlaps its survivor in
 });
 
 test('two airlines with the same short name keep distinct series', () => {
-  const twins = [m(2000, '1', 'g', 'Foo Airways Inc.', 5), m(2000, '2', 'g', 'Foo Airways Inc.', 3), m(2001, '1', 'g', 'Foo Airways Inc.', 5)];
+  const twins = [m(2000, '1', 'g', 'Foo Airways', 5), m(2000, '2', 'g', 'Foo Airways', 3), m(2001, '1', 'g', 'Foo Airways', 5)];
   const { series } = mergerBands(twins);
   assert.equal(new Set(series).size, series.length);
   assert.ok(series.includes('Foo Airways (1)') && series.includes('Foo Airways (2)'));

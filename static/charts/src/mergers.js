@@ -1,4 +1,4 @@
-import { stackShares, OTHER_AIRLINES, brand, airlineColours } from '../../home/src/airlines.js';
+import { stackShares, OTHER_AIRLINES, airlineColours } from '../../home/src/airlines.js';
 
 // a colour mixed toward white by t (0 is the colour, 1 is white), as "#rrggbb"
 export function shade(hex, t) {
@@ -24,7 +24,7 @@ export function mergerBands(rows) {
   for (const r of rows) {
     const passengers = Number(r.passengers) || 0;
     totals.set(r.year, (totals.get(r.year) || 0) + passengers);
-    const a = flown.get(r.airline_id) || { id: r.airline_id, group: r.group_id, groupName: r.group_name, name: r.airline_name, total: 0, byYear: new Map() };
+    const a = flown.get(r.airline_id) || { id: r.airline_id, group: r.group_id, groupName: r.group_name, brand: r.airline_brand, total: 0, byYear: new Map() };
     flown.set(r.airline_id, a);
     a.total += passengers;
     a.byYear.set(r.year, (a.byYear.get(r.year) || 0) + passengers);
@@ -47,10 +47,10 @@ export function mergerBands(rows) {
   // a series is named for its airline; two with the same short name are told apart by their id
   const everyone = groups.flatMap((g) => g.airlines);
   const uses = new Map();
-  for (const a of everyone) uses.set(brand(a.name), (uses.get(brand(a.name)) || 0) + 1);
-  const seriesOf = new Map(everyone.map((a) => [a.id, uses.get(brand(a.name)) > 1 ? `${brand(a.name)} (${a.id})` : brand(a.name)]));
+  for (const a of everyone) uses.set(a.brand, (uses.get(a.brand) || 0) + 1);
+  const seriesOf = new Map(everyone.map((a) => [a.id, uses.get(a.brand) > 1 ? `${a.brand} (${a.id})` : a.brand]));
 
-  const survivorColours = airlineColours(groups.map((g) => brand(g.airlines[0].name)));
+  const survivorColours = airlineColours(groups.map((g) => g.airlines[0].brand));
   const colours = new Map();
   groups.forEach((g, i) => g.airlines.forEach((a, j) => colours.set(seriesOf.get(a.id), j === 0 ? survivorColours[i] : shade(survivorColours[i], absorbedShade(j, g.airlines.length - 1)))));
 

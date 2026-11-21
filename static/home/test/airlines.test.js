@@ -1,20 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shortAirlineName, airlineLines, stackShares, passengerBands, OTHER_AIRLINES, airlineColours, brand } from '../src/airlines.js';
+import { airlineLines, stackShares, passengerBands, OTHER_AIRLINES, airlineColours } from '../src/airlines.js';
 
-test('shortAirlineName drops the legal ending, as the server does', () => {
-  assert.equal(shortAirlineName('Southwest Airlines Co.'), 'Southwest Airlines');
-  assert.equal(shortAirlineName('American Airlines Inc.'), 'American Airlines');
-  assert.equal(shortAirlineName('Alaska Airlines, Inc.'), 'Alaska Airlines');
-  assert.equal(shortAirlineName('19805'), '19805');
-});
-
-test('airlineLines gives numeric points labelled by brand (no legal ending, no "Airlines"), series ordered by the latest year', () => {
+test('airlineLines gives numeric points labelled by airline_brand, whatever airline_name says, series ordered by the latest year', () => {
   const rows = [
-    { year: 1990, airline_id: 'A', airline_name: 'Alpha Airlines Inc.', share: '0.1' },
-    { year: 2025, airline_id: 'B', airline_name: 'Beta Air Lines Inc.', share: 0.2 },
-    { year: 2025, airline_id: 'A', airline_name: 'Alpha Airlines Inc.', share: 0.15 },
-    { year: 2024, airline_id: 'B', airline_name: 'Beta Air Lines Inc.', share: null },
+    { year: 1990, airline_id: 'A', airline_name: 'Alpha Legal Name Ltd.', airline_brand: 'Alpha', share: '0.1' },
+    { year: 2025, airline_id: 'B', airline_name: 'Beta Legal Name Ltd.', airline_brand: 'Beta', share: 0.2 },
+    { year: 2025, airline_id: 'A', airline_name: 'Alpha Legal Name Ltd.', airline_brand: 'Alpha', share: 0.15 },
+    { year: 2024, airline_id: 'B', airline_name: 'Beta Legal Name Ltd.', airline_brand: 'Beta', share: null },
   ];
   assert.deepEqual(airlineLines(rows), {
     series: ['Beta', 'Alpha'],
@@ -44,9 +37,9 @@ test('stackShares can stack another value', () => {
 
 test('passengerBands gives each airline its passengers and the rest of the market as one more band, stacked in series order', () => {
   const rows = [
-    { year: 1990, airline_id: 'A', airline_name: 'Alpha Airlines Inc.', share: 0.1, passengers: 10, total: 100 },
-    { year: 1990, airline_id: 'B', airline_name: 'Beta Air Lines Inc.', share: 0.3, passengers: 30, total: '100' },
-    { year: 2025, airline_id: 'B', airline_name: 'Beta Air Lines Inc.', share: 0.5, passengers: 60, total: 120 },
+    { year: 1990, airline_id: 'A', airline_name: 'Alpha Legal Name Ltd.', airline_brand: 'Alpha', share: 0.1, passengers: 10, total: 100 },
+    { year: 1990, airline_id: 'B', airline_name: 'Beta Legal Name Ltd.', airline_brand: 'Beta', share: 0.3, passengers: 30, total: '100' },
+    { year: 2025, airline_id: 'B', airline_name: 'Beta Legal Name Ltd.', airline_brand: 'Beta', share: 0.5, passengers: 60, total: 120 },
   ];
   const out = passengerBands(rows, ['Beta', 'Alpha']);
   assert.deepEqual(out.map((d) => [d.year, d.series, d.passengers, d.y1, d.y2]), [
@@ -65,9 +58,4 @@ test('Alaska has a livery of its own, apart from the other four', () => {
   const colours = airlineColours(['Southwest', 'Delta', 'American', 'United', 'Alaska']);
   assert.equal(new Set(colours).size, 5);
   assert.notEqual(airlineColours(['Alaska'])[0], airlineColours(['Some newcomer'])[0]); // not one of the fallbacks
-});
-
-test('brand is the short name without "Air Lines" or "Airlines"', () => {
-  assert.equal(brand('Delta Air Lines Inc.'), 'Delta');
-  assert.equal(brand('Northwest Airlines Inc.'), 'Northwest');
 });
