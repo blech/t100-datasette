@@ -200,7 +200,11 @@ def extra_template_vars(request, datasette):
     if request is None:
         return {}
     site = (datasette.plugin_config("t100_globe") or {}).get("site_name", "t100.husk.org")
-    return {"nav_section": section_of(request.path), "nav_views": views_for(request.path), "nav_site": site, "nav_crumb_label": crumb_label}
+    views = views_for(request.path)
+    if request.path.startswith("/airports/europe"):
+        from t_avia import carry_to_over_time  # imported late: t_avia is loaded as a plugin of its own
+        views = carry_to_over_time(views, request)
+    return {"nav_section": section_of(request.path), "nav_views": views, "nav_site": site, "nav_crumb_label": crumb_label}
 
 
 async def is_foreign(datasette, code):

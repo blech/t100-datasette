@@ -680,3 +680,29 @@ def test_a_european_airports_country_links_to_the_countrys_page(both, path):
     subtitle = re.search(r'<p class="intro" id="subtitle">(.*?)</p>', get(both, f"/airports/europe/LHR{path}").text).group(1)
     assert subtitle == ('London Heathrow Airport · London, '
                         '<a href="/airports/europe/countries/united-kingdom?year=2020">United Kingdom</a>')
+
+
+@pytest.mark.parametrize("sort, query", [("freight", "?measure=freight"), ("flights", "?measure=deps"), ("destinations", ""), ("passengers", "")])
+def test_an_airports_link_carries_the_sort_as_its_measure_as_the_us_tables_do(both, sort, query):
+    for path in ("/airports/europe?year=2019", "/airports/europe/countries/united-kingdom?year=2019"):
+        assert f'href="/airports/europe/LHR{query}"' in get(both, f"{path}&sort={sort}").text, path
+
+
+def test_a_country_link_carries_the_sort_where_the_country_page_has_it(both):
+    countries = lambda sort: get(both, f"/airports/europe/countries?year=2019&sort={sort}").text
+    assert 'href="/airports/europe/countries/united-kingdom?year=2019&amp;sort=freight"' in countries("freight")
+    assert 'href="/airports/europe/countries/united-kingdom?year=2019"' in countries("airports")  # a country's page ranks no airports
+    index = get(both, "/airports/europe?year=2019&sort=destinations").text
+    assert 'href="/airports/europe/countries/united-kingdom?year=2019&amp;sort=destinations"' in index
+    back = get(both, "/airports/europe/countries/united-kingdom?year=2019&sort=flights").text
+    assert 'href="/airports/europe/countries?year=2019&amp;sort=flights"' in back
+    back = get(both, "/airports/europe/countries/united-kingdom?year=2019&sort=destinations").text
+    assert 'href="/airports/europe/countries?year=2019"' in back  # the countries list ranks no destinations
+
+
+def test_the_over_time_view_carries_the_lists_measure_and_count(both):
+    over_time = lambda path: re.search(r'<a href="(/airports/europe/over-time[^"]*)"', get(both, path).text).group(1)
+    assert over_time("/airports/europe?year=2019&sort=freight&n=10") == "/airports/europe/over-time?measure=freight&amp;n=10"
+    assert over_time("/airports/europe/countries?year=2019&sort=flights") == "/airports/europe/over-time?measure=deps"
+    assert over_time("/airports/europe?year=2019&sort=destinations") == "/airports/europe/over-time"
+    assert over_time("/airports/europe/routes?measure=freight") == "/airports/europe/over-time"  # only the lists carry it
