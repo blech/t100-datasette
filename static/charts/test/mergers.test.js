@@ -26,6 +26,14 @@ test('only groups that absorbed an airline appear, the one with the biggest surv
   assert.deepEqual(mergerBands(rows).groups.map((g) => g.id), ['delta', 'american']);
 });
 
+test('a group of one airline under several ids is not a merger, though its airlines still count in the market', () => {
+  const same = { group_kind: 'same-airline' };
+  const withPorter = [...rows, m(2005, '21226', 'porter', 'Porter Airlines', 10, same), m(2025, '22145', 'porter', 'Porter Airlines', 30, same)];
+  const { groups, bands } = mergerBands(withPorter);
+  assert.deepEqual(groups.map((g) => g.id), ['delta', 'american']);
+  assert.equal(Math.max(...bands.filter((b) => b.year === 2025).map((b) => b.y2)), 987);
+});
+
 test('the survivor is the member still flying in the latest year', () => {
   const { groups } = mergerBands(rows);
   assert.equal(groups[0].survivor, 'Delta');

@@ -62,7 +62,7 @@ The project relies on the following key packages:
 - **`static/home/`**: the front page's graphics. The map uses `static/globe/src/usamap.js`, d3's Albers USA projection with a third inset for Puerto Rico and the Virgin Islands, drawn over the vendored us-atlas `states-10m.json`.
 - **`static/globe/`**: the map's browser code (plain ES modules, no build step) and vendored d3-geo; served at `/static/globe/` `src/routestyle.js` and `src/compare.js` hold the colouring, filtering and year comparison shared with the airline map (`static/charts/airlineglobe.js`); `src/maptypes.js` holds what all the maps offer alike: the three map types (the airline map's azimuthal is centred on the middle of its routes), where each opens, the keys and Fit routes.
 - **`build_database.py`**: schema, indexes, the `t100` view and airport override loading (`schema.sql` is generated from it).
-- **`data/aircraft_families.csv`** and **`data/carrier_groups.csv`**: the editable rules for the family and merged-carrier rollups (re-run `rebuild_derived_tables` after editing).
+- **`data/aircraft_families.csv`** and **`data/carrier_groups.csv`**: the editable rules for the family and merged-carrier rollups; `kind` is `merger` (the default) or `same-airline`, one airline under several BTS ids, which the Mergers page leaves out (re-run `rebuild_derived_tables` after editing).
 - **`data/airport_overrides.csv`**: coordinates for airport codes missing from OpenFlights.
 - **`serve_public.sh`**: run command for a locked-down public instance.
 - **`tests/`** and **`static/globe/test/`**: pytest and `node --test` suites.

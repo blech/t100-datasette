@@ -1,5 +1,7 @@
 import sqlite3
 
+import pytest
+
 from build_database import rebuild_derived_tables, rebuild_aircraft_family, rebuild_aircraft_type_labels, rebuild_carrier_groups, rebuild_type_year
 from tests.helpers import add_segments
 from tests.test_routes_by_year import seg
@@ -412,11 +414,11 @@ def test_the_shipped_groups_file_joins_the_two_expressjet_airlines():
     assert not any(r["group_id"].isdigit() for r in rows)
 
 
-def names_rebuild(tmp_path, names_csv, groups_csv=None):
+def names_rebuild(tmp_path, names_csv, groups_csv=None, kind_column=False):
     names = tmp_path / "names.csv"
     names.write_text("airline_id,name,brand,source,note\n" + names_csv)
     rules = tmp_path / "groups.csv"
-    rules.write_text("airline_id,group_id,group_name,includes,note\n" + (groups_csv or ""), encoding="utf-8")
+    rules.write_text(("airline_id,group_id,group_name,includes,kind,note\n" if kind_column else "airline_id,group_id,group_name,includes,note\n") + (groups_csv or ""), encoding="utf-8")
     return lambda conn: rebuild_carrier_groups(conn, rules, names)
 
 
@@ -454,10 +456,30 @@ def test_a_listed_group_keeps_the_group_name_from_the_groups_file(db_path, tmp_p
     assert rows == [("19790", "delta", "Delta", "Delta Air Lines", "Delta", "Northwest")]
 
 
+KIND = "SELECT airline_id, group_kind FROM carrier_group ORDER BY airline_id"
+
+
+def test_a_group_is_a_merger_unless_the_groups_file_says_it_is_the_same_airline(db_path, tmp_path):
+    add_carriers(db_path, ("1", "e1", "Porter A"), ("2", "e2", "Porter B"), ("3", "e3", "Delta"), ("4", "e4", "Lone Air"))
+    rebuild = names_rebuild(tmp_path, "", "1,porter,Porter,,same-airline,\n2,porter,Porter,,same-airline,\n3,delta,Delta,,,\n", kind_column=True)
+    assert query(db_path, KIND, rebuild) == [("1", "same-airline"), ("2", "same-airline"), ("3", "merger"), ("4", "merger")]
+
+
+def test_a_groups_file_without_a_kind_column_makes_every_group_a_merger(db_path, tmp_path):
+    add_carriers(db_path, ("3", "e3", "Delta"))
+    assert query(db_path, KIND, names_rebuild(tmp_path, "", "3,delta,Delta,,\n")) == [("3", "merger")]
+
+
+def test_an_unknown_kind_is_refused(db_path, tmp_path):
+    add_carriers(db_path, ("3", "e3", "Delta"))
+    with pytest.raises(ValueError, match="kind"):
+        query(db_path, KIND, names_rebuild(tmp_path, "", "3,delta,Delta,,takeover,\n", kind_column=True))
+
+
 def test_a_database_made_before_the_brand_columns_still_rebuilds(tmp_path):
     from build_database import create_schema
     conn = sqlite3.connect(tmp_path / "old.db")
     conn.execute("CREATE TABLE carrier_group ([airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT) WITHOUT ROWID")
     create_schema(conn)
     columns = [r[1] for r in conn.execute("PRAGMA table_info(carrier_group)")]
-    assert "airline_brand" in columns and "group_includes" in columns
+    assert {"airline_brand", "group_includes", "group_kind"} <= set(columns)

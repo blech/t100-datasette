@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS "type_year" (
 ) WITHOUT ROWID;
 -- Merger-aware carrier groups (data/carrier_groups.csv; unlisted airlines are their own group) with the names people know airlines by (data/carrier_names.csv), by rebuild_carrier_groups()
 CREATE TABLE IF NOT EXISTS "carrier_group" (
-   [airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT, [airline_brand] TEXT, [group_includes] TEXT
+   [airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT, [airline_brand] TEXT, [group_includes] TEXT, [group_kind] TEXT
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "carrier_group_year" (
    [year] INTEGER, [group_id] TEXT, [group_name] TEXT, [airline_id] TEXT, [domestic] INTEGER, [service_class] TEXT,
@@ -216,7 +216,7 @@ def _view_sql():
 
 
 # derived tables that gained a column: an older copy is dropped (it is only ever rebuilt data) so the rebuild recreates it
-_ADDED_COLUMNS = [("carrier_group", "airline_name"), ("carrier_group", "airline_brand"), ("carrier_group", "group_includes"), ("carrier_group_year", "airline_id"), ("aircraft_carrier_year", "airline_id"),
+_ADDED_COLUMNS = [("carrier_group", "airline_name"), ("carrier_group", "airline_brand"), ("carrier_group", "group_includes"), ("carrier_group", "group_kind"), ("carrier_group_year", "airline_id"), ("aircraft_carrier_year", "airline_id"),
                   ("top_route_year", "year_rank")]
 
 
@@ -419,11 +419,14 @@ def rebuild_carrier_groups(conn: sqlite3.Connection, groups_path=None, names_pat
     or lists without a name, keeps the name BTS gives it."""
     create_schema(conn)
     with open(groups_path or DATA_DIR / "carrier_groups.csv", newline="", encoding="utf-8") as f:
-        listed = {r["airline_id"]: (r["group_id"], r["group_name"], r.get("includes") or "") for r in csv.DictReader(f)}
-    numeric = sorted({g for g, _, _ in listed.values() if g.isdigit()})
+        listed = {r["airline_id"]: (r["group_id"], r["group_name"], r.get("includes") or "", (r.get("kind") or "merger").strip()) for r in csv.DictReader(f)}
+    numeric = sorted({v[0] for v in listed.values() if v[0].isdigit()})
     if numeric:
         # /airlines/<id> serves both merged groups and single airlines (by their numeric airline id), so a group's id must be a word
         raise ValueError(f"group ids in carrier_groups.csv must not be numbers: {', '.join(numeric)}")
+    bad = sorted({v[3] for v in listed.values()} - {"merger", "same-airline"})
+    if bad:
+        raise ValueError(f"kind in carrier_groups.csv must be merger or same-airline, not: {', '.join(bad)}")
     names_file = Path(names_path or DATA_DIR / "carrier_names.csv")
     named = {}
     if names_file.exists():
@@ -436,11 +439,11 @@ def rebuild_carrier_groups(conn: sqlite3.Connection, groups_path=None, names_pat
     for airline_id, bts_name in airlines:
         name, brand = named.get(airline_id, ("", ""))
         name = name or bts_name
-        group_id, group_name, includes = listed.get(airline_id, (airline_id, name, ""))
-        rows.append((airline_id, group_id, group_name, name, brand or name, includes))
+        group_id, group_name, includes, kind = listed.get(airline_id, (airline_id, name, "", "merger"))
+        rows.append((airline_id, group_id, group_name, name, brand or name, includes, kind))
     with conn:
         conn.execute("DELETE FROM carrier_group")
-        conn.executemany("INSERT INTO carrier_group VALUES (?, ?, ?, ?, ?, ?)", rows)
+        conn.executemany("INSERT INTO carrier_group VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
     return len(rows)
 
 

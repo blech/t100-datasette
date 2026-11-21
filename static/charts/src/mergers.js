@@ -33,10 +33,11 @@ export function mergerBands(rows) {
   const latest = years.at(-1);
   const inLatest = (a) => a.byYear.get(latest) || 0;
 
+  const sameAirline = new Set(rows.filter((r) => r.group_kind === 'same-airline').map((r) => r.group_id)); // one airline under several ids, not a merger
   const byGroup = new Map();
   for (const a of flown.values()) if (a.total > 0) byGroup.set(a.group, [...(byGroup.get(a.group) || []), a]);
   const groups = [...byGroup.entries()]
-    .filter(([, members]) => members.length > 1)
+    .filter(([id, members]) => members.length > 1 && !sameAirline.has(id))
     .map(([id, members]) => {
       const ordered = [...members].sort((a, b) => inLatest(b) - inLatest(a) || b.total - a.total || a.id.localeCompare(b.id));
       return { id, name: members[0].groupName, airlines: [ordered[0], ...ordered.slice(1).sort((a, b) => b.total - a.total || a.id.localeCompare(b.id))] };

@@ -690,12 +690,13 @@ databases:
           SELECT
             d.year, d.group_id, d.group_name, d.airline_id,
             COALESCE(g.airline_name, d.group_name) AS airline_name,
+            COALESCE(g.group_kind, 'merger') AS group_kind,
             CASE WHEN d.domestic = 1 THEN 'domestic' ELSE 'international' END AS service,
             CASE WHEN d.service_class IN ('G', 'P') THEN 'freight' ELSE 'passenger' END AS kind,
             SUM(d.deps) AS deps, SUM(d.seats) AS seats, SUM(d.passengers) AS passengers, SUM(d.freight) AS freight
           FROM carrier_group_year d
             LEFT JOIN carrier_group g ON g.airline_id = d.airline_id
-          GROUP BY d.year, d.group_id, d.group_name, d.airline_id, airline_name, service, kind
+          GROUP BY d.year, d.group_id, d.group_name, d.airline_id, airline_name, group_kind, service, kind
           ORDER BY d.year, d.group_name, d.airline_id
 
       aircraft_by_year:
