@@ -15,7 +15,7 @@ function sources(dir) {
   });
 }
 
-// Names reach the browser display-ready (data/carrier_names.csv); no module works them out from BTS's legal names
+// Names reach the browser display-ready (data/carrier_names.csv); no module works them out from the BTS names
 test('no page script turns BTS names into display names', () => {
   const found = [];
   for (const file of [...sources(join(STATIC, 'charts')), ...sources(join(STATIC, 'home'))]) {

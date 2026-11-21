@@ -146,7 +146,7 @@ const titleOf = (name) => (kind === 'toproutes' && state.group === 'city' ? mark
 // its name, opening into its aircraft (each a link to that aircraft's page). Both feed buildCityMatrix rows named dest and market_id
 const cityOf = () => new Map(rows.map((r) => [r.airport, r.city]));
 let aircraftInfo = new Map(); // aircraft id -> its maker, BTS type and name, for hover text
-let airlineNames = new Map(); // airline id -> its legal name, for hover text
+let airlineNames = new Map(); // airline id -> its name from the data, for hover text
 function groupedRows() {
   if (kind === 'airlines') return airlineGroupRows(rows, state);
   if (state.group === 'country') { // abroad: the country is what follows the first comma of the city name
@@ -178,7 +178,7 @@ function drawCities(box) {
   const years = res.years.map(String);
   const labelEvery = years.length <= 15 ? 1 : 5;
   const labels = res.rows.map((r) => {
-    if (kind === 'airlines') { // a group is its short name and a member its airline's, each linking to its page; hover shows the legal name
+    if (kind === 'airlines') { // a group and a member each show their name from the data, linking to their page; a group's hover lists its airlines
       const member = r.kind === 'airport';
       return {
         ...r,

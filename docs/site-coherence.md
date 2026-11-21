@@ -83,7 +83,7 @@ Questions:
 
 - **Deferred minors from its final review:**
   - **Clicking "clear" with a mouse** hides the highlight line, so the chart moves up about 30px under the pointer and highlights whatever is now beneath it until the pointer moves. Blanking the line rather than hiding it would keep its space.
-  - **The highlight line uses the airline group's legal name**, unshortened (e.g. "Hyannis Air Service, Inc. dba Cape Air").
+  - **The highlight line uses the airline group's name from the data** (e.g. "Cape Air"), not the BTS name.
   - **With `measure=load_factor`** (lines, not a stack), the line still says "Highlighting …", but nothing is highlighted.
   - **`setPinned` and its WeakMap in `static/common/highlight.js` are unused,** because "clear" redraws instead.
   - **Tests:** the family `keep` test checks "Other"'s total but re-imports `buildFamilySeries`, which is already imported.

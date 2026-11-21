@@ -890,7 +890,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
     codes = {}
     for airline_id, code in conn.execute("SELECT airline_id, MIN(unique_carrier) FROM carriers WHERE unique_carrier <> '' GROUP BY airline_id"):
         codes[airline_id] = code
-    # BTS's legal names ("... dba Mokulele Airlines"): the display names don't carry them, but the box still finds airlines by them
+    # BTS names ("... dba Mokulele Airlines"): the display names don't carry them, but the box still finds airlines by them
     bts_names = dict(conn.execute("SELECT airline_id, MIN(unique_carrier_name) FROM carriers WHERE airline_id IS NOT NULL GROUP BY airline_id"))
     members = {}
     for group_id, airline_id, deps in conn.execute("SELECT group_id, airline_id, SUM(deps) FROM carrier_group_year GROUP BY group_id, airline_id"):

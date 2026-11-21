@@ -5,7 +5,7 @@ import { airlineColours, OTHER_AIRLINES } from '../../home/src/airlines.js';
 
 // the chart labels come from airline_brand; airline_name is the longer name, which must make no difference
 const m = (year, airline_id, group_id, airline_brand, passengers, extra = {}) =>
-  ({ year, airline_id, group_id, group_name: group_id, airline_name: `${airline_brand} Legal Name Ltd.`, airline_brand, service: 'domestic', kind: 'passenger', passengers, ...extra });
+  ({ year, airline_id, group_id, group_name: group_id, airline_name: `${airline_brand} BTS Name Ltd.`, airline_brand, service: 'domestic', kind: 'passenger', passengers, ...extra });
 
 // Delta absorbed Northwest (gone by 2025), American absorbed US Airways, Spirit stands alone
 const rows = [
