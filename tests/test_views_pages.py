@@ -158,6 +158,7 @@ def test_a_single_airlines_page_names_it_as_bts_does(ds, db_path):
     put_delta(db_path)
     page = get(ds, "/airlines/21351").text
     assert f'<p class="related" id="full-name">Listed by BTS as {VOLARIS}</p>' in page
+    assert VOLARIS in get(ds, "/airlines/21351/changes").text.split('id="full-name"')[1].split("</p>")[0]
     assert 'id="full-name"' not in get(ds, "/airlines/delta").text
     assert 'id="full-name"' in get(ds, "/airlines/19386").text   # a member of a group is a single airline too
 

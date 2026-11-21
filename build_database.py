@@ -875,6 +875,8 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
     codes = {}
     for airline_id, code in conn.execute("SELECT airline_id, MIN(unique_carrier) FROM carriers WHERE unique_carrier <> '' GROUP BY airline_id"):
         codes[airline_id] = code
+    # BTS's legal names ("... dba Mokulele Airlines"): the display names don't carry them, but the box still finds airlines by them
+    bts_names = dict(conn.execute("SELECT airline_id, MIN(unique_carrier_name) FROM carriers WHERE airline_id IS NOT NULL GROUP BY airline_id"))
     members = {}
     for group_id, airline_id, deps in conn.execute("SELECT group_id, airline_id, SUM(deps) FROM carrier_group_year GROUP BY group_id, airline_id"):
         members.setdefault(group_id, []).append((deps or 0, airline_id))
@@ -883,7 +885,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
     ).fetchall():
         # every member's code finds the group, but its own code is its busiest member's (United is UA, not Continental's CO)
         member_codes = [codes[a] for _, a in sorted(members.get(group_id, []), reverse=True) if codes.get(a)]
-        rows.append(("airline", f"/airlines/{group_id}", name, _years(first, last), _words(name, *member_codes), member_codes[0] if member_codes else "", size))
+        rows.append(("airline", f"/airlines/{group_id}", name, _years(first, last), _words(name, *[bts_names.get(a) for _, a in members.get(group_id, [])], *member_codes), member_codes[0] if member_codes else "", size))
     for airline_id, name, parent, first, last, size in conn.execute(
         """
         SELECT d.airline_id, COALESCE(g.airline_name, d.group_name), d.group_name, MIN(d.year), MAX(d.year), SUM(d.deps)
@@ -894,7 +896,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
         """
     ).fetchall():
         code = codes.get(airline_id, "")
-        rows.append(("airline", f"/airlines/{airline_id}", name, f"{_years(first, last)} \u00b7 part of {parent}", _words(name, parent, code), code, size))
+        rows.append(("airline", f"/airlines/{airline_id}", name, f"{_years(first, last)} \u00b7 part of {parent}", _words(name, parent, bts_names.get(airline_id), code), code, size))
 
     families = {}
     types = []
