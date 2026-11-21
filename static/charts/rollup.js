@@ -2,7 +2,7 @@ import * as Plot from '/static/charts/vendor/plot.js';
 import { useLabelTips, attachLabelTips } from '/static/charts/labeltips.js';
 import { airportTip, groupTip } from '/static/charts/src/labels.js';
 import { setDataLink } from '/static/common/datalink.js';
-import { buildMatrix, buildCityMatrix, percentTicks, disclosureArrows, ARROW_SLOT, labelMargin, textWidth, pointerReach, placeKey, fullYears, MATRIX_MEASURES as MEASURES, matrixMeasures, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
+import { buildMatrix, buildCityMatrix, shareKey, amountKey, disclosureArrows, ARROW_SLOT, labelMargin, textWidth, pointerReach, placeKey, fullYears, MATRIX_MEASURES as MEASURES, matrixMeasures, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
 import { FLIGHTS, defaultFlights, settle } from '/static/charts/src/flights.js';
 import { setMenus } from '/static/common/menus.js';
 import { rollupRows, airlineGroupRows, pickOrder, routeRows, topRouteRows, topMarketRows, marketKey, marketLabel, marketPath, marketPairRows, rowsChoice, bandRange, BAND_FROM, BAND_TO, slugify } from '/static/charts/src/rollup.js';
@@ -11,9 +11,10 @@ import { sharedQuery } from '/static/charts/src/airlines.js';
 import { tableHref, countrySlug, TABLE_PATHS } from '/static/landing/src/table.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { attachPopover } from '/static/common/popover.js';
-import { formatCount, millionsAxis } from '/static/common/numbers.js';
+import { formatCount } from '/static/common/numbers.js';
 import { replaceSearch } from '/static/nav/src/state.js';
 import { parseDir, setDir } from '/static/common/direction.js';
+import { isEurope, airportsBase, routeHref } from '/static/common/source.js';
 
 const KINDS = {
   airlines: { query: 'carrier_member_by_year', key: 'group_name', noun: 'airline' }, // a group's member airlines are what it opens into
@@ -25,10 +26,15 @@ const KINDS = {
   fleet: { query: 'carrier_aircraft_by_year', key: 'family', noun: 'family' }, // one airline's aircraft, drawn as the aircraft matrix is
 };
 const kind = document.body.dataset.kind;
+const europe = isEurope(); // the European pages: no city markets or regions, and their own route and airport pages
 const dir = parseDir(location.search); // only the airports matrix offers a direction
 const abroad = kind === 'airports' && document.body.dataset.region === 'abroad'; // airports outside the US: every flight is to or from the US
 // the flight count's name: the airports matrix's direction, or an airline's pairs (flights both ways) or each direction (departures)
-const byYear = kind === 'toproutes' || kind === 'citypair'; // the matrices ranked by any full year, as the destinations matrix is
+const byYear = kind === 'toproutes' || kind === 'citypair';
+// the colour scales the page offers, the checked one first (the European airports have no share of each year)
+const scaleRadios = [...document.querySelectorAll('input[name="scale"]')];
+const SCALES = scaleRadios.map((r) => r.value);
+const DEFAULT_SCALE = (scaleRadios.find((r) => r.defaultChecked) || scaleRadios[0])?.value ?? 'year'; // the matrices ranked by any full year, as the destinations matrix is
 const MATRIX_MEASURES = kind === 'airports' ? matrixMeasures(dir, abroad) : byYear ? matrixMeasures('') : kind === 'routes' ? matrixMeasures(new URLSearchParams(location.search).get('dir') === 'each' ? 'out' : '') : MEASURES;
 const page = KINDS[kind];
 const body = document.body.dataset;
@@ -51,10 +57,10 @@ const state = {
   rank: pick('rank', ['all', 'latest'], 'all'),
   // the routes matrix ranks by any full year (year=, or the old rank=latest), as the destinations matrix does; checked once loaded
   year: !byYear ? null : params.get('rank') === 'latest' ? latestFullYear : Number(params.get('year')) || null,
-  scale: pick('scale', ['absolute', 'year', 'busiest', 'row'], 'year'),
+  scale: pick('scale', SCALES, DEFAULT_SCALE),
   order: kind === 'airlines' ? pickOrder(location.search) : 'size', // the airlines matrix can list its rows by when they flew
   // the airports matrix can show cities, and abroad countries; the routes matrix pairs of cities, each a link to its own page
-  group: kind === 'airports' ? pick('group', abroad ? ['airport', 'city', 'country'] : ['airport', 'city'], 'airport') : kind === 'toproutes' ? pick('group', ['airport', 'city'], 'airport') : 'airport',
+  group: europe ? 'airport' : kind === 'airports' ? pick('group', abroad ? ['airport', 'city', 'country'] : ['airport', 'city'], 'airport') : kind === 'toproutes' ? pick('group', ['airport', 'city'], 'airport') : 'airport',
   open: (params.get('open') || '').split(',').filter(Boolean), // the cities opened to list their airports
   ...(kind === 'toproutes' ? bandRange(params.get('from') ?? '0', params.get('to') ?? 'any') : {}), // the routes matrix's distances
 };
@@ -79,7 +85,7 @@ function pushState() {
   if (state.service !== 'all') q.set('service', state.service);
   if (state.n !== 50) q.set('n', state.n);
   if (byYear) { if (state.year !== null) q.set('year', state.year); } else if (state.rank !== 'all') q.set('rank', state.rank);
-  if (state.scale !== 'year') q.set('scale', state.scale);
+  if (state.scale !== DEFAULT_SCALE) q.set('scale', state.scale);
   if (state.order !== 'size') q.set('order', state.order);
   if (state.group !== 'airport') q.set('group', state.group);
   if (abroad) q.set('region', 'abroad');
@@ -124,8 +130,8 @@ const pairOf = (route) => route.split(/ [↔→] /);
 function familyHref(name, year = null) {
   if (kind === 'routes') { const [o, d] = pairOf(name); return `/airports/${o}/${d}?split=carrier&highlight=airline:${body.group}${each ? '&dir=out' : ''}`; }
   if (kind === 'toproutes' && state.group === 'city') return markets.has(name) ? `${marketPath(markets.get(name))}${year === null ? '' : `?year=${year}`}` : undefined;
-  if (byYear) { const [o, d] = pairOf(name); return `/airports/${o}/${d}${year === null ? '' : `?year=${year}`}`; }
-  if (kind === 'airports') return `/airports/${name}/destinations`; // a matrix leads to a matrix
+  if (byYear) { const [o, d] = pairOf(name); return `${routeHref(o, d)}${year === null ? '' : `?year=${year}`}`; }
+  if (kind === 'airports') return `${airportsBase()}/${name}/destinations`; // a matrix leads to a matrix (every row reports, so has pages)
   const id = rows.find((r) => r.group_name === name)?.group_id;
   return id ? `/airlines/${id}` : undefined;
 }
@@ -201,7 +207,7 @@ function drawCities(box) {
       ...r,
       text: r.kind === 'airport' ? r.code : r.label,
       // a city's or country's name opens its own page, and its ▸ lists its airports here
-      href: r.kind === 'airport' ? `/airports/${r.code}/destinations` : r.kind === 'others' ? undefined : groupHref(r) || `#toggle:${r.key}`,
+      href: r.kind === 'airport' ? `${airportsBase()}/${r.code}/destinations` : r.kind === 'others' ? undefined : groupHref(r) || `#toggle:${r.key}`,
       title: r.kind === 'others' ? [r.label, '', ...r.codes.map((c) => `${c}  ${city.get(c) || ''}`)].join('\n') : r.kind === 'airport' ? airportTitle(r.code) : airportInfo.size ? groupTip(r, airportInfo) : [r.label, '', ...r.codes.map((c) => `${c}  ${city.get(c) || ''}`)].join('\n'),
     };
   });
@@ -241,8 +247,8 @@ function drawCities(box) {
 }
 
 const colourOptions = (cells) => (relative()
-  ? { type: 'sqrt', scheme: 'YlOrRd', label: { year: `Share of the year's ${unit()}`, busiest: `% of the year's biggest`, row: `% of the row's best year` }[state.scale], tickFormat: percentTicks(Math.max(0, ...cells.map((c) => c[fillField()]))) }
-  : { type: 'sqrt', scheme: 'YlOrRd', ...millionsAxis(Math.max(0, ...cells.map((c) => c.value)), axisLabel(state.measure, MATRIX_MEASURES[state.measure])) });
+  ? shareKey(Math.max(0, ...cells.map((c) => c[fillField()])), { year: `Share of the year's ${unit()}`, busiest: `% of the year's biggest`, row: `% of the row's best year` }[state.scale])
+  : amountKey(Math.max(0, ...cells.map((c) => c.value)), axisLabel(state.measure, MATRIX_MEASURES[state.measure])));
 
 // a city pair page's "for the top 10 routes" / "for all 13 routes", for the `count` pairs the measure and year can show
 function drawRowsChoice(count) {
@@ -294,8 +300,8 @@ function draw() {
     x: { type: 'band', domain: years, label: null, axis: 'top', tickSize: 0, tickFormat: (d) => (Number(d) % labelEvery === 0 ? d : '') },
     y: { type: 'band', domain: res.dests, axis: null },
     color: relative()
-      ? { type: 'sqrt', scheme: 'YlOrRd', label: { year: `Share of the year's ${unit()}`, busiest: `% of the year's biggest`, row: `% of the row's best year` }[state.scale], tickFormat: percentTicks(Math.max(0, ...res.cells.map((c) => c[fillField()]))) }
-      : { type: 'sqrt', scheme: 'YlOrRd', ...millionsAxis(Math.max(0, ...res.cells.map((c) => c.value)), axisLabel(state.measure, MATRIX_MEASURES[state.measure])) },
+      ? shareKey(Math.max(0, ...res.cells.map((c) => c[fillField()])), { year: `Share of the year's ${unit()}`, busiest: `% of the year's biggest`, row: `% of the row's best year` }[state.scale])
+      : amountKey(Math.max(0, ...res.cells.map((c) => c.value)), axisLabel(state.measure, MATRIX_MEASURES[state.measure])),
     marks: [
       Plot.cell(data, { x: 'year', y: 'dest', fill: fillField(), href: 'href' }),
       Plot.cell(data, Plot.pointer({ x: 'year', y: 'dest', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, maxRadius: pointerReach({ width, marginLeft, years: years.length, rowPx: ROW_PX }) })),

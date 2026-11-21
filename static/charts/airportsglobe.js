@@ -1,6 +1,6 @@
 // The airports map (/airports/globe): a year's busiest airport pairs on a globe, Equal Earth or azimuthal map, each airport
 // leading to its own map.
-// Everything is in the URL: year, n, service, proj (globe, flat for Equal Earth, azimuthal centred on Kansas), arcs=bowed, sea=plain (no menu: a setting kept for the address alone), theme.
+// Everything is in the URL: year, n, service, proj (globe, flat for Equal Earth, azimuthal centred on Kansas), arcs=bowed, labels=all (a label on every airport that has room, for a screenshot or printout), view=lon,lat,zoom (where the map is looking, once moved), sea=plain (no menu: a setting kept for the address alone), theme.
 import { THEMES, DEFAULT_THEME, resolveTheme, themeChoice } from '/static/globe/src/themes.js';
 import { setDataLink } from '/static/common/datalink.js';
 import { placePopover } from '/static/common/popover.js';
@@ -16,6 +16,8 @@ import { renderLegend, bindTrackPress } from '/static/globe/src/controls.js';
 import { formatCount as fmt, countLabel } from '/static/common/numbers.js';
 import { routeFigures } from '/static/globe/src/panel.js';
 import { tapAction } from '/static/globe/src/tap.js';
+import { viewTracker } from '/static/globe/src/viewurl.js';
+import { isEurope, airportHref, routeHref } from '/static/common/source.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -25,6 +27,7 @@ const years = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) => MIN_YEAR
 const NS = ['50', '100', '150', '250', '500'];
 // every map type opens on the middle of the US (Kansas), so the azimuthal map shows distances from there
 const KANSAS = [-98, 39];
+const EUROPE_MIDDLE = [10, 50]; // a European map opens on Europe (near Frankfurt), not the middle of the US
 const pick = (v, ok, fallback) => (ok.includes(v) ? v : fallback);
 const state = {
   year: pick(Number(params.get('year')), years, MAX_YEAR),
@@ -32,11 +35,14 @@ const state = {
   service: pick(params.get('service'), ['', 'domestic', 'international'], ''),
   proj: parseMapType(params.get('proj')),
   arcs: params.get('arcs') === 'bowed' ? 'bowed' : 'great',
+  labels: params.get('labels') === 'all' ? 'all' : 'top',
   sea: parseSea(params.get('sea')),
   hide: [],
 };
 
 let airports = new Map();
+let airportInfo = new Map(); // code -> the airports query's row: on a European map, its `page` says where an airport links
+const europe = isEurope();
 let routes = [];
 let shown = [];
 let dots = [];
@@ -54,6 +60,7 @@ let playTimer = null;
 let renderer;
 let latest = 0;
 const view = defaultView();
+const tracker = viewTracker(view, location.search); // where the map is looking, as the address carries it
 const cache = new Map();
 const networks = new Map(); // each hovered airport's own map's rows (routes_by_year, every year), fetched once
 let tipAt = null; // where the tooltip was last placed, to fill it in again once an airport's network arrives
@@ -84,6 +91,8 @@ function pushState() {
   if (state.service) q.set('service', state.service);
   if (state.proj !== 'globe') q.set('proj', state.proj);
   if (state.arcs === 'bowed') q.set('arcs', 'bowed');
+  if (state.labels === 'all') q.set('labels', 'all');
+  if (tracker.param()) q.set('view', tracker.param());
   if (state.sea === 'plain') q.set('sea', 'plain');
   if (themeChosen !== 'auto') q.set('theme', themeChosen);
   const s = q.toString();
@@ -94,7 +103,8 @@ function setProj(p) {
   state.proj = p;
   $('proj').value = p;
   renderer.setMode(p);
-  Object.assign(view, { rot: openingRot(p, KANSAS), zoom: 1, vel: [0, 0], target: null });
+  Object.assign(view, { rot: openingRot(p, isEurope() ? EUROPE_MIDDLE : KANSAS), zoom: 1, vel: [0, 0], target: null });
+  tracker.opened();
   dirty = true;
 }
 
@@ -181,12 +191,13 @@ function airportMapHref(code) {
   const hidden = ['domestic', 'international'].filter((s) => !servicesShown().includes(s));
   if (hidden.length) q.set('hide', hidden.join(','));
   if (themeChosen !== 'auto') q.set('theme', themeChosen);
-  return `/airports/${code}/globe?${q}`;
+  return airportHref(code, `/globe?${q}`, airportInfo); // none for an airport with no pages of its own (European maps)
 }
 
 // What the airport's own map shows for this year and these kinds of route, counted as that map counts: its
 // destinations (with coordinates, at its 24-flight minimum) and their passengers. Null until its rows have arrived.
 function networkLine(code) {
+  if (europe && airportInfo.get(code)?.page !== 'europe') return ''; // only a reporting airport has its own routes here
   if (!networks.has(code)) {
     const p = fetchRows(queryUrl('routes_by_year', { origin: code, dir: '', min_deps: '' }));
     networks.set(code, p);
@@ -199,7 +210,7 @@ function networkLine(code) {
   const rows = forYear(placeRoutes(res.rows, code, airports).routes, state.year).filter((r) => kinds.includes(r.service));
   const pax = rows.reduce((s, r) => s + Number(r.passengers || 0), 0);
   const kind = kinds.length === 1 ? `${kinds[0]} ` : '';
-  const places = airports.get(code)?.isUs === false ? 'US destinations' : 'destinations';
+  const places = !europe && airports.get(code)?.isUs === false ? 'US destinations' : 'destinations';
   return `All its ${kind}routes: ${fmt(rows.length)} ${places}\n${countLabel(pax)} passengers`;
 }
 
@@ -209,8 +220,9 @@ function showDotTip() {
   if (hoverDot < 0 || !tipAt) return;
   const a = dots[hoverDot];
   const all = networkLine(a.code);
-  const open = shownByTap ? 'tap again for its map' : 'click for its map';
-  tip.textContent = `${a.code} · ${place(a.code)}\n${fmt(a.value)} passengers on these routes\n${all ? `${all} · ${open}` : `Counting all its routes…\n${open[0].toUpperCase()}${open.slice(1)}`}`;
+  const open = !airportMapHref(a.code) ? '' : shownByTap ? 'tap again for its map' : 'click for its map';
+  const more = all === '' ? (open ? `${open[0].toUpperCase()}${open.slice(1)}` : '') : all ? (open ? `${all} · ${open}` : all) : `Counting all its routes…${open ? `\n${open[0].toUpperCase()}${open.slice(1)}` : ''}`;
+  tip.textContent = `${a.code} · ${place(a.code)}\n${fmt(a.value)} passengers on these routes${more ? `\n${more}` : ''}`;
   placePopover(tip, tipAt[0], tipAt[1], { dx: 14, dy: 14 });
 }
 
@@ -226,7 +238,7 @@ function showPanel(r) {
   for (const f of routeFigures(r)) {
     dl.append(Object.assign(document.createElement('dt'), { textContent: f.label }), Object.assign(document.createElement('dd'), { title: f.title, textContent: f.shown }));
   }
-  const a = Object.assign(document.createElement('a'), { href: `/airports/${r.origin}/${r.dest}/${state.year}`, textContent: 'This route over time →' });
+  const a = Object.assign(document.createElement('a'), { href: routeHref(r.origin, r.dest, state.year), textContent: 'This route over time →' });
   p.append(close, h, sub, dl, a);
   p.hidden = false;
 }
@@ -248,6 +260,9 @@ function bindControls() {
   const arcs = $('arcs');
   arcs.value = state.arcs;
   arcs.addEventListener('change', () => { state.arcs = arcs.value; pushState(); dirty = true; });
+  const labels = $('labels');
+  labels.value = state.labels;
+  labels.addEventListener('change', () => { state.labels = labels.value; pushState(); dirty = true; });
   $('fit').addEventListener('click', () => {
     const fit = fitRoutes(renderer, shown.flatMap((r) => renderer.arcPoints(r)));
     if (fit) { view.vel = [0, 0]; view.target = fit; }
@@ -297,7 +312,7 @@ function bindCanvas() {
       const d = renderer.hitTestDots(x, y, dots);
       if (d >= 0) {
         // a mouse has hovered it, so a click opens it; a first touch shows it, as hovering would, and a second opens it
-        if (tapAction(hoverDot, d) === 'open') { location.href = airportMapHref(dots[d].code); return; }
+        if (tapAction(hoverDot, d) === 'open' && airportMapHref(dots[d].code)) { location.href = airportMapHref(dots[d].code); return; }
         hover = -1; selected = -1; hoverDot = d; tipAt = [x, y]; shownByTap = true;
         $('panel').hidden = true;
         showDotTip();
@@ -331,6 +346,17 @@ function dotFocus() {
   return { code, related: new Set(shown.flatMap((r) => (r.origin === code ? [r.dest] : r.dest === code ? [r.origin] : []))) };
 }
 
+// the map as it stands now. On paper there's no hovering to reveal a label, so every airport with room is labelled
+let printing = false;
+function draw() {
+  const styles = styleRoutes(shown, { mode: 'service', theme: THEMES[printing ? 'light' : themeId], widthKey: 'passengers' });
+  renderer.draw(view, shown, {
+    widthKey: 'passengers', max: maxOf(shown, 'passengers'), highlightSet: litRoutes(), fadeAll: true, styles,
+    bowed: state.arcs === 'bowed', plain: state.sea === 'plain', airportDots: dots,
+    dotLabels: printing || state.labels === 'all' ? Infinity : 20, dotFocus: dotFocus(),
+  });
+}
+
 function frame(last, now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   const moving = !view.dragging && (Math.abs(view.vel[0]) > 0.05 || Math.abs(view.vel[1]) > 0.05);
@@ -338,12 +364,9 @@ function frame(last, now) {
   if (glide(view, dt) || moving) dirty = true;
   if (dirty && renderer) {
     dirty = false;
-    const styles = styleRoutes(shown, { mode: 'service', theme: THEMES[themeId], widthKey: 'passengers' });
-    renderer.draw(view, shown, {
-      widthKey: 'passengers', max: maxOf(shown, 'passengers'), highlightSet: litRoutes(), fadeAll: true, styles,
-      bowed: state.arcs === 'bowed', plain: state.sea === 'plain', airportDots: dots, dotLabels: 20, dotFocus: dotFocus(),
-    });
+    draw();
   }
+  tracker.watch(pushState);
   requestAnimationFrame((n) => frame(now, n));
 }
 
@@ -358,12 +381,26 @@ async function main() {
   setStatus('Loading…');
   const [land, airportRes] = await Promise.all([loadLand(), fetchRows(queryUrl('airports'))]);
   airports = indexAirports(airportRes.rows);
+  airportInfo = new Map(airportRes.rows.map((r) => [r.code, r]));
   renderer = new NetworkRenderer(canvas, land);
+  renderer.onLand = () => { dirty = true; };
   renderer.panFlat = true;
   applyTheme(themeId);
   const resize = () => { renderer.resize(); dirty = true; };
   window.addEventListener('resize', resize);
+  // printing: the print stylesheet gives the canvas the page's size, so redraw to that at once (animation frames may not run
+  // while the print preview is up), at a higher resolution, and again for the screen afterwards
+  matchMedia('print').addEventListener('change', (e) => {
+    printing = e.matches;
+    renderer.dprCap = printing ? 3 : 2;
+    renderer.setTheme(THEMES[printing ? 'light' : themeId]); // ink on white, whatever the screen's theme
+    hover = -1; hoverDot = -1; selected = -1;
+    renderer.resize();
+    draw();
+    dirty = !printing;
+  });
   setProj(state.proj);
+  tracker.adopt();
   resize();
   bindCanvas();
   bindControls();

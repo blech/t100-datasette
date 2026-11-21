@@ -5,9 +5,11 @@
 {% block title %}Busiest routes map{% endblock %}
 {% block styles %}
   <link rel="stylesheet" href="/static/globe/style.css">
+  <link rel="stylesheet" href="/static/common/yearbar.css">
   <link rel="stylesheet" href="/static/charts/airlineglobe.css">
+  <link rel="stylesheet" href="/static/charts/airportsglobe-print.css" media="print">
 {% endblock %}
-{% block body_attrs %} data-max-year="{{ max_year }}"{% endblock %}
+{% block body_attrs %} data-max-year="{{ max_year }}"{% include "_source_attrs.html" %}{% endblock %}
 
 {# the maps fill the window, so no <main>; the footer closes the controls #}
 {% block body %}
@@ -17,7 +19,7 @@
     {% include "_nav.html" %}
     <div id="title">Busiest routes</div>
     <div id="stats"></div>
-    <noscript><p>This map needs JavaScript. Its figures are in <a href="/t100/busiest_routes_year?year={{ max_year }}&amp;n=50&amp;service=&amp;_hide_sql=1">the busiest routes for {{ max_year }}</a>, and each airport's in <a href="/t100">the data tables</a>.</p></noscript>
+    <noscript><p>This map needs JavaScript. Its figures are in <a href="/{{ europe.database if europe else "t100" }}/busiest_routes_year?year={{ max_year }}&amp;n=50&amp;service=&amp;_hide_sql=1">the busiest routes for {{ max_year }}</a>, and each airport's in <a href="/t100">the data tables</a>.</p></noscript>
   </header>
 
   <aside id="panel" hidden></aside>
@@ -31,6 +33,7 @@
         airport pairs by passengers, both directions together, on
         <select id="service" aria-label="Flights"><option value="">all flights</option><option value="domestic">domestic flights</option><option value="international">international flights</option></select>.
         Airports are sized by their passengers on these routes; pick one for its own map.</span>
+      {% if europe %}{% include "_europe_coverage_note.html" %}{% endif %}
     </div>
     <div class="row">
       <button id="play" type="button" aria-label="Play through the years">▶</button>
@@ -44,6 +47,7 @@
       <select id="proj" aria-label="Map type"></select>
       <button id="fit" type="button" title="Zoom to fit the routes shown">Fit routes</button>
       <select id="arcs" aria-label="Route lines"><option value="great">Lines: great circles</option><option value="bowed">Lines: bowed arcs</option></select>
+      <select id="labels" aria-label="Airport labels"><option value="top">Labels: the biggest</option><option value="all">Labels: all that fit</option></select>
     </div>
     <div id="footnote"></div>
     {# the site's footer (theme, data link, about), at the foot of the controls since the map fills the window #}

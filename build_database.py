@@ -1,6 +1,7 @@
 """Build helpers for the T-100 database: schema, indexes, view, coordinate overrides."""
 import collections
 import csv
+import math
 import re
 import sqlite3
 from pathlib import Path
@@ -56,6 +57,32 @@ _LOOKUP_INDEXES = [
     ("idx_route_year_totals_dest", "route_year_totals", "dest, origin"),
     ("idx_airport_market_market", "airport_market", "market_id"),
 ]
+
+# the routes matrix's tables, also built in t_avia.db by build_t_avia.py (from its pair_year), so kept apart
+# the header search's table, here and in t_avia.db (build_t_avia.write_search), which /-/search.json reads both of
+SEARCH_INDEX_SCHEMA = """-- One row per airport, airline, aircraft family and aircraft the header search can open: its page (href), what to show (label, hint), the lowercase words it is found by (terms), its exact code if it has one and its size (rank), by rebuild_search_index()
+CREATE TABLE IF NOT EXISTS "search_index" (
+   [kind] TEXT, [href] TEXT, [label] TEXT, [hint] TEXT, [terms] TEXT, [code] TEXT, [rank] INTEGER,
+   PRIMARY KEY ([kind], [href])
+) WITHOUT ROWID;
+"""
+
+TOP_ROUTE_SCHEMA = """
+-- The airport pairs (a before b, both directions) the routes matrix can list, by year, by rebuild_top_route_year(): any pair in
+-- the top TOP_ROUTES for its service and distance band by some measure, in some year or over all years, with its best rank by
+-- any measure that year (year_rank) and over all years (overall_rank)
+CREATE TABLE IF NOT EXISTS "top_route_year" (
+   [a] TEXT, [b] TEXT, [year] INTEGER, [service] TEXT, [distance] INTEGER, [band] INTEGER,
+   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER, [year_rank] INTEGER, [overall_rank] INTEGER,
+   PRIMARY KEY ([a], [b], [year])
+) WITHOUT ROWID;
+-- Every airport pair's totals by year, service and distance band, for the routes matrix's shares of a year, by rebuild_top_route_year()
+CREATE TABLE IF NOT EXISTS "route_band_year" (
+   [year] INTEGER, [service] TEXT, [band] INTEGER,
+   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
+   PRIMARY KEY ([year], [service], [band])
+) WITHOUT ROWID;
+"""
 
 _LOOKUP_TABLES = """
 CREATE TABLE IF NOT EXISTS "carriers" (
@@ -148,26 +175,13 @@ CREATE TABLE IF NOT EXISTS "route_year_totals" (
    [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
    PRIMARY KEY ([year], [origin], [dest])
 ) WITHOUT ROWID;
--- Each airport pair's distance in miles (a before b, both directions), as BTS gives it in the last year flown, by rebuild_pair_distance()
+-- Each airport pair's distance in miles (a before b, both directions), as BTS gives it in the last year flown, and the
+-- great-circle distance between the airports' coordinates (gc_distance, empty when either has none), by rebuild_pair_distance()
 CREATE TABLE IF NOT EXISTS "pair_distance" (
-   [a] TEXT, [b] TEXT, [distance] INTEGER,
+   [a] TEXT, [b] TEXT, [distance] INTEGER, [gc_distance] INTEGER,
    PRIMARY KEY ([a], [b])
 ) WITHOUT ROWID;
--- The airport pairs (a before b, both directions) the routes matrix can list, by year, by rebuild_top_route_year(): any pair in
--- the top TOP_ROUTES for its service and distance band by some measure, in some year or over all years, with its best rank by
--- any measure that year (year_rank) and over all years (overall_rank)
-CREATE TABLE IF NOT EXISTS "top_route_year" (
-   [a] TEXT, [b] TEXT, [year] INTEGER, [service] TEXT, [distance] INTEGER, [band] INTEGER,
-   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER, [year_rank] INTEGER, [overall_rank] INTEGER,
-   PRIMARY KEY ([a], [b], [year])
-) WITHOUT ROWID;
--- Every airport pair's totals by year, service and distance band, for the routes matrix's shares of a year, by rebuild_top_route_year()
-CREATE TABLE IF NOT EXISTS "route_band_year" (
-   [year] INTEGER, [service] TEXT, [band] INTEGER,
-   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
-   PRIMARY KEY ([year], [service], [band])
-) WITHOUT ROWID;
--- Each BTS city market's name ("San Francisco, CA" for SFO, OAK and SJC's): its busiest airport's city in its latest year; an
+""" + TOP_ROUTE_SCHEMA + """-- Each BTS city market's name ("San Francisco, CA" for SFO, OAK and SJC's): its busiest airport's city in its latest year; an
 -- airport with no market is a market of its own, "solo:" and its code. By rebuild_top_market_year()
 CREATE TABLE IF NOT EXISTS "market_name" (
    [market_id] TEXT PRIMARY KEY, [name] TEXT
@@ -193,12 +207,7 @@ CREATE TABLE IF NOT EXISTS "airport_names" (
 CREATE TABLE IF NOT EXISTS "airport_market" (
    [code] TEXT PRIMARY KEY, [market_id] TEXT
 ) WITHOUT ROWID;
--- One row per airport, airline, aircraft family and aircraft the header search can open: its page (href), what to show (label, hint), the lowercase words it is found by (terms), its exact code if it has one and its size (rank), by rebuild_search_index()
-CREATE TABLE IF NOT EXISTS "search_index" (
-   [kind] TEXT, [href] TEXT, [label] TEXT, [hint] TEXT, [terms] TEXT, [code] TEXT, [rank] INTEGER,
-   PRIMARY KEY ([kind], [href])
-) WITHOUT ROWID;
-"""
+""" + SEARCH_INDEX_SCHEMA
 
 
 def _segment_ddl(table):
@@ -217,7 +226,7 @@ def _view_sql():
 
 # derived tables that gained a column: an older copy is dropped (it is only ever rebuilt data) so the rebuild recreates it
 _ADDED_COLUMNS = [("carrier_group", "airline_name"), ("carrier_group", "airline_brand"), ("carrier_group", "group_includes"), ("carrier_group", "group_kind"), ("carrier_group_year", "airline_id"), ("aircraft_carrier_year", "airline_id"),
-                  ("top_route_year", "year_rank")]
+                  ("top_route_year", "year_rank"), ("pair_distance", "gc_distance")]
 
 
 def drop_outdated_derived_tables(conn: sqlite3.Connection) -> list:
@@ -594,15 +603,41 @@ def rebuild_route_year_totals(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM route_year_totals").fetchone()[0]
 
 
-def rebuild_pair_distance(conn: sqlite3.Connection) -> int:
+EARTH_RADIUS_MILES = 3958.8
+
+
+def great_circle_miles(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """The great-circle (haversine) distance between two points, in statute miles."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * EARTH_RADIUS_MILES * math.asin(math.sqrt(h))
+
+
+def airport_coordinates(conn: sqlite3.Connection) -> dict:
+    """Each airport code's (latitude, longitude), as the airports canned query gives them: airport_overrides first, then
+    openflights_airports by IATA code (the lowest id where a code is there twice)."""
+    coords = {}
+    for code, lat, lon in conn.execute(
+            "SELECT iata_code, latitude, longitude FROM openflights_airports WHERE iata_code IS NOT NULL AND iata_code NOT IN ('', '\\N') "
+            "AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY id DESC"):
+        coords[code] = (lat, lon)
+    for code, lat, lon in conn.execute("SELECT code, latitude, longitude FROM airport_overrides WHERE latitude IS NOT NULL AND longitude IS NOT NULL"):
+        coords[code] = (lat, lon)
+    return coords
+
+
+def rebuild_pair_distance(conn: sqlite3.Connection, require_coordinates: bool = False) -> int:
     """Recompute pair_distance: each airport pair's distance, both directions together. BTS gives a distance on every segment;
-    a pair's can change when an airport moves (Denver in 1995 kept its code), so the last year flown gives it."""
+    a pair's can change when an airport moves (Denver in 1995 kept its code), so the last year flown gives it. gc_distance is the
+    great-circle distance between the airports' coordinates, to check BTS's by; require_coordinates (a full rebuild) refuses to
+    leave it empty everywhere because the coordinate tables aren't loaded."""
     create_schema(conn)
+    coords = airport_coordinates(conn)
     with conn:
         conn.execute("DELETE FROM pair_distance")
         conn.execute(
             """
-            INSERT INTO pair_distance
+            INSERT INTO pair_distance (a, b, distance)
             SELECT a, b, distance FROM (
               SELECT a, b, distance, ROW_NUMBER() OVER (PARTITION BY a, b ORDER BY year DESC) AS latest
               FROM (SELECT MIN(origin, dest) AS a, MAX(origin, dest) AS b, year, MAX(distance) AS distance
@@ -610,6 +645,11 @@ def rebuild_pair_distance(conn: sqlite3.Connection) -> int:
             ) WHERE latest = 1
             """
         )
+        pairs = conn.execute("SELECT a, b FROM pair_distance").fetchall()
+        if require_coordinates and pairs and not coords:
+            raise RuntimeError("pair_distance needs openflights_airports / airport_overrides loaded")
+        conn.executemany("UPDATE pair_distance SET gc_distance = ? WHERE a = ? AND b = ?",
+                         [(round(great_circle_miles(*coords[a], *coords[b])), a, b) for a, b in pairs if a in coords and b in coords])
     return conn.execute("SELECT COUNT(*) FROM pair_distance").fetchone()[0]
 
 
@@ -618,15 +658,23 @@ TOP_ROUTES = 50
 _MEASURES = ("deps", "seats", "passengers", "freight")
 
 
-def rebuild_top_route_year(conn: sqlite3.Connection) -> int:
+def rebuild_top_route_year(conn: sqlite3.Connection, pairs_sql: str | None = None) -> int:
     """Recompute top_route_year and route_band_year from route_year_totals and pair_distance (rebuild those first).
+    pairs_sql, for another database's pairs (t_avia's pair_year), gives one row per pair and year (a before b) as
+    a, b, year, service, deps, seats, passengers, freight; then this database's schema isn't created here.
 
     The routes matrix ranks its rows in the browser, by any measure, for one service and distance band, over all years or in
     one. Ranking every pair there would mean sending all 100,000 or so; instead a pair is kept when it is in the top TOP_ROUTES
     of its service and band by some measure, in some year or over all years, with its best rank in each year (year_rank) and
     over all years (overall_rank), so top_routes_by_year can send only the pairs that could be on the list for the year asked.
     route_band_year has every pair's totals, so a share of the year counts all of them, not just those kept."""
-    create_schema(conn)
+    if pairs_sql is None:
+        create_schema(conn)
+        pairs_sql = """
+                  SELECT MIN(origin, dest) AS a, MAX(origin, dest) AS b, year,
+                    CASE WHEN SUM(domestic_deps) * 2 > SUM(deps) THEN 'domestic' ELSE 'international' END AS service,
+                    SUM(deps) AS deps, SUM(seats) AS seats, SUM(passengers) AS passengers, SUM(freight) AS freight
+                  FROM route_year_totals WHERE origin != dest GROUP BY 1, 2, 3"""
     band = _BAND_SQL.replace("distance", "d.distance")
     ranks = lambda partition: ", ".join(
         f"ROW_NUMBER() OVER (PARTITION BY {partition} ORDER BY {m} DESC) AS by_{m}" for m in _MEASURES)
@@ -642,11 +690,7 @@ def rebuild_top_route_year(conn: sqlite3.Connection) -> int:
             CREATE TEMP TABLE pair_year AS
             SELECT a, b, year, service, distance, band, deps, seats, passengers, freight, {best} AS year_rank FROM (
               SELECT *, {ranks("year, service, band")} FROM (
-                SELECT y.*, d.distance, {band} AS band FROM (
-                  SELECT MIN(origin, dest) AS a, MAX(origin, dest) AS b, year,
-                    CASE WHEN SUM(domestic_deps) * 2 > SUM(deps) THEN 'domestic' ELSE 'international' END AS service,
-                    SUM(deps) AS deps, SUM(seats) AS seats, SUM(passengers) AS passengers, SUM(freight) AS freight
-                  FROM route_year_totals WHERE origin != dest GROUP BY 1, 2, 3
+                SELECT y.*, d.distance, {band} AS band FROM ({pairs_sql}
                 ) AS y LEFT JOIN pair_distance AS d ON d.a = y.a AND d.b = y.b))
             """
         )
@@ -962,7 +1006,7 @@ def rebuild_derived_tables(conn: sqlite3.Connection) -> dict:
         "family_detail_year": rebuild_family_detail_year(conn),
         "aircraft_carrier_year": rebuild_aircraft_carrier_year(conn),
         "route_year_totals": rebuild_route_year_totals(conn),
-        "pair_distance": rebuild_pair_distance(conn),
+        "pair_distance": rebuild_pair_distance(conn, require_coordinates=True),
         "top_route_year": rebuild_top_route_year(conn),
         "airport_dir_year": rebuild_airport_dir_year(conn),
         "airport_carrier_dir_year": rebuild_airport_carrier_dir_year(conn),

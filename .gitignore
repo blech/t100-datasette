@@ -27,6 +27,9 @@ source_downloads/*
 !data/carrier_groups.csv
 !data/airlines_overrides.csv
 !data/carrier_names.csv
+!data/caa_airports.csv
+!data/avia_airport_overrides.csv
+!data/eurostat_countries.csv
 
 # explore/ scratch cubes (rebuild with explore/README.md steps)
 explore/cubes.duckdb
@@ -34,3 +37,6 @@ explore/cubes.duckdb
 # JavaScript build output and dependencies (npm run bundle)
 static/dist/
 node_modules/
+
+# Outputs
+book/out/

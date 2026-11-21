@@ -40,6 +40,7 @@ def test_robots_txt_keeps_crawlers_out_of_the_data_pages_only(ds):
     lines = r.text.splitlines()
     assert "User-agent: *" in lines
     assert "Disallow: /t100/" in lines
+    assert "Disallow: /t_avia/" in lines
     assert "Disallow: /" not in lines
 
 
@@ -61,3 +62,10 @@ def test_robots_txt_is_served_either_way(ds, monkeypatch):
 def test_the_public_server_script_turns_the_guard_on():
     from pathlib import Path
     assert "T100_GUARD=1" in (Path(__file__).resolve().parent.parent / "serve_public.sh").read_text()
+
+
+@pytest.mark.parametrize("query", ["_next=5", "_facet=year"])
+def test_the_european_tables_are_guarded_too(query):
+    from plugins.t100_guard import is_expensive
+    assert is_expensive("/t_avia/route_month.json", query) and is_expensive("/t_avia/route_year", query)
+    assert not is_expensive("/t_avia/route_month.json", "airport=EGLL")
