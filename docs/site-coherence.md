@@ -188,6 +188,10 @@ A shared set of base styles for both kinds of page could hold the column, the ty
   - Built so far: `family_detail` takes `year`, `service`, `kind` and `sort` (name, passengers or freight, within each year); a new `family_airlines` gives one row per airline for a family (or one of its aircraft) in a year or all years, summed over service and kind, with the same filters and sort. A bar on the family and aircraft charts opens it for that year (on the aircraft split a bar still opens the aircraft's page; a tooltip can't hold a link, so it is the bar).
   - Still to decide: derived columns (freight per departure, seats per departure, passengers per seat as a load factor; integer division in SQLite needs a `1.0 *`), and which of the other saved queries want the same year, filter and sort parameters.
 
+### 6a. Year axes: done (branch `all-years-span`, plan `docs/superpowers/plans/2026-11-21-all-years-span.md`)
+
+- **Convention:** every chart with a year axis, US and European, offers all years, the site's `min_year`..`max_year`, as its default, and "years flown" as a zoom (`?span=flown`), so a year is the same width from page to page and 36 years fill the chart. Quiet years are empty slots, never dropped. One width cap, 1200px (`chartWidth` in `static/charts/src/span.js`). The movers page's line chart keeps the two years it compares, and a route's single year (by month) has no choice.
+
 ### 7. Map controls: not started (noted November 2026)
 
 The full-window maps (`/airports/globe`, `/airports/SFO/globe` and `/airlines/delta/globe`) put every control in rows along the bottom: the year slider, the legend chips, direction, map type, line width, colour, fit, theme and the explanatory notes. On HOU's map they wrap to two rows and take about a fifth of the window; on a phone it's much more. The set of options is still growing with the globe experiments (bowed arcs, no sea), so this waits until those settle. The map types, keys and Fit routes are already shared (`static/globe/src/maptypes.js`): every map offers Globe, Equal Earth and Azimuthal, and the same keys.
