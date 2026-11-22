@@ -14,7 +14,7 @@ import { attachHighlight } from '/static/common/highlight.js';
 import { palette, seriesColours, isDark } from '/static/common/palette.js';
 import { formatCount, exactCount, millionsAxis } from '/static/common/numbers.js';
 import { replaceSearch } from '/static/nav/src/state.js';
-import { yearDomain } from '/static/charts/src/span.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { parseDir, countWord, cutoff, setDir } from '/static/common/direction.js';
 import { countBy, isEurope, airportsBase } from '/static/common/source.js';
 
@@ -41,7 +41,7 @@ const unit = (m) => MATRIX_MEASURES[m].toLowerCase();
 const yearPopover = { content: (d) => ({ title: d.period, rows: d.rows }), at: (d) => [d.period, d.top] };
 const plot = (box, options, popover) => {
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 900, 1100), height: 320, marginLeft: 64,
+    width: chartWidth(box), height: 320, marginLeft: 64,
     style: { background: 'transparent', fontSize: '12px' }, ...options,
   });
   attachHighlight(chart);
@@ -59,9 +59,10 @@ const wholeTicks = (max) => {
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((s) => max / s <= 8) || 1000;
   return Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step);
 };
-// both charts run over the airport's whole span, every year in it, so they line up even when a setting leaves years empty
+// both charts run over the site's years, or zoomed to the airport's whole span (every year in it), so they line up even
+// when a setting leaves years empty
 function yearAxis(years) {
-  const shown = yearDomain(years, { span: 'all', min: firstYear, max: lastYear }).map(String);
+  const shown = yearDomain([firstYear, lastYear, ...years], { span: $('year-span').value, ...siteYears(document.body.dataset) }).map(String);
   const every = shown.length <= 15 ? 1 : 5;
   return { type: 'band', domain: shown, label: null, tickSize: 0, tickFormat: (d) => (Number(d) % every === 0 ? d : '') };
 }
@@ -140,9 +141,10 @@ async function overTime() {
   $('ap-flights').value = pick('flights', FLIGHTS, defaultFlights($('ap-measure').value));
   $('ap-split').value = pick('split', ['service', 'kind', 'airline'], 'service');
   $('ap-min').value = pick('min', MIN_CHOICES, MIN_DEFAULT);
-  const save = () => remember(['measure', 'flights', 'split', 'min'], {
+  $('year-span').value = parseSpan(params.get('span'));
+  const save = () => remember(['measure', 'flights', 'split', 'min', 'span'], {
     measure: [$('ap-measure').value, 'passengers'], flights: [$('ap-flights').value, defaultFlights($('ap-measure').value)],
-    split: [$('ap-split').value, 'service'], min: [$('ap-min').value, MIN_DEFAULT],
+    split: [$('ap-split').value, 'service'], min: [$('ap-min').value, MIN_DEFAULT], span: [$('year-span').value, DEFAULT_SPAN],
   });
   // measure, flights and split are settled together (src/flights.js), once the rows show what's worth offering
   const menus = { measure: $('ap-measure'), flights: $('ap-flights'), split: $('ap-split') };
@@ -177,6 +179,7 @@ async function overTime() {
     });
   }
   $('ap-min').addEventListener('change', () => { save(); drawPlaces(); });
+  $('year-span').addEventListener('change', () => { save(); drawSize(); drawPlaces(); });
   document.addEventListener('t100:theme', () => { drawSize(); drawPlaces(); });
 }
 

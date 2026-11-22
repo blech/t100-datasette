@@ -756,3 +756,7 @@ def test_the_european_matrices_offer_the_year_span(both):
 
 def test_a_european_airports_destinations_offer_the_year_span(both):
     assert 'id="year-span"' in get(both, "/airports/europe/LHR/destinations").text
+
+
+def test_a_european_airports_charts_offer_the_year_span(both):
+    assert 'id="year-span"' in get(both, "/airports/europe/LHR").text
