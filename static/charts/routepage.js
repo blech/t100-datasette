@@ -4,7 +4,7 @@ import { slugify } from '/static/charts/src/rollup.js';
 import { buildSeries, aggregateTable, labelFor, splitsByCarrier, MEASURES, SPLITS } from '/static/charts/src/series.js';
 import { formatCount, formatTons, exactCount, millionsAxis } from '/static/common/numbers.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
-import { parseSpan, yearDomain } from '/static/charts/src/span.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { hasFreight } from '/static/charts/src/flights.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight, parseHighlight, highlightedSeries, highlightMessage } from '/static/common/highlight.js';
@@ -37,7 +37,7 @@ const state = {
   split: EUROPE ? 'none' : Object.hasOwn(SPLITS, params.get('split')) ? params.get('split') : 'carrier',
   span: parseSpan(params.get('span')),
 };
-const bounds = { min: Number(document.body.dataset.minYear), max: Number(document.body.dataset.maxYear) };
+const bounds = { min: Number(document.body.dataset.minYear), max: Number(document.body.dataset.maxYear) }; // the route's own years (a European route's) or the site's: which year can be in focus
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const routePath = (y) => `${airportsBase()}/${origin}/${dest}${y ? `/${y}` : ''}`;
@@ -64,7 +64,7 @@ function pushState() {
   const q = new URLSearchParams(location.search);
   q.set('measure', state.measure);
   if (!EUROPE) q.set('split', state.split);
-  if (state.span === 'flown') q.delete('span'); else q.set('span', state.span);
+  if (state.span === DEFAULT_SPAN) q.delete('span'); else q.set('span', state.span);
   history.replaceState(null, '', `${location.pathname}?${q}`);
   carryQuery();
 }
@@ -132,7 +132,7 @@ function drawChart() {
   const box = $('route-chart-plot');
   box.replaceChildren();
   if (!res.points.length) { box.textContent = 'No data to chart for this selection.'; return; }
-  const domain = monthly ? MONTHS.map((_, i) => String(i + 1)) : yearDomain(res.periods, { span: state.span, ...bounds }).map(String);
+  const domain = monthly ? MONTHS.map((_, i) => String(i + 1)) : yearDomain(res.periods, { span: state.span, ...siteYears(document.body.dataset) }).map(String);
   const labelEvery = monthly || domain.length <= 15 ? 1 : 5;
   const data = res.points.map((p) => ({ ...p, x: String(p.period), href: monthly || yearly.has(p.period) ? null : routePath(p.period) }));
   // the year in focus, when the chart shows it: its label in bold, never left out, and a faint band behind it
@@ -156,7 +156,7 @@ function drawChart() {
     ? [...mark, bars, Plot.ruleY([0]), pointer]
     : [...mark, Plot.lineY(data, { x: 'x', y: 'value', stroke: 'series' }), Plot.dot(data, { x: 'x', y: 'value', stroke: 'series' }), Plot.ruleY([0]), pointer];
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 800, 1000),
+    width: chartWidth(box),
     height: 420,
     marginLeft: 64,
     style: { background: 'transparent', fontSize: '12px' },
@@ -309,8 +309,8 @@ async function main() {
   fillSelect($('chart-measure'), measures, state.measure);
   $('chart-measure').addEventListener('change', (e) => { state.measure = e.target.value; pushState(); drawChart(); });
   document.addEventListener('t100:theme', () => drawChart());
-  $('chart-span').value = state.span;
-  $('chart-span').addEventListener('change', (e) => { state.span = e.target.value; pushState(); drawChart(); });
+  $('year-span').value = state.span;
+  $('year-span').addEventListener('change', (e) => { state.span = e.target.value; pushState(); drawChart(); });
   $('chart-span-label').hidden = year !== null;  // a single year is shown by month; there is no span to choose
   $('route-chart').hidden = false;
   drawChart();

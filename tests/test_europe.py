@@ -739,3 +739,11 @@ def test_every_page_carries_the_site_year_range(both):
     # the charts' "all years" runs over datasette.yml's min_year..max_year on every page, the European ones too
     for path in ("/", "/airports/over-time", "/aircraft/makers", "/airports/europe/over-time", "/airports/europe/LHR/JFK"):
         assert 'data-span-min="1990" data-span-max="2025"' in get(both, path).text, path
+
+
+def test_a_european_route_spans_the_site_years(both):
+    # LHR-JFK is flown in 2019 and 2020: its year links keep to those, but "all years" runs over the site's range
+    html = get(both, "/airports/europe/LHR/JFK").text
+    assert 'data-span-min="1990" data-span-max="2025"' in html
+    assert 'data-min-year="2019"' in html and 'data-max-year="2020"' in html
+    assert 'id="year-span"' in html

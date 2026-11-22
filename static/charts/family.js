@@ -7,7 +7,7 @@ import { buildFamilySeries, hasVersions, slugify, SPLIT_LABEL } from '/static/ch
 import { aircraftHref, airlinesLink } from '/static/charts/src/aircraft.js';
 import { seriesColours, isDark } from '/static/common/palette.js';
 import { shortNames } from '/static/charts/src/names.js';
-import { parseSpan, yearDomain } from '/static/charts/src/span.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight, parseHighlight, highlightedSeries } from '/static/common/highlight.js';
@@ -35,7 +35,7 @@ const state = {
   span: parseSpan(params.get('span')),
 };
 state.kind = pick('flights', FLIGHTS, defaultFlights(state.measure));
-const bounds = { min: Number(document.body.dataset.minYear), max: Number(document.body.dataset.maxYear) };
+const bounds = siteYears(document.body.dataset); // "all years" is the site's range
 let rows = [];
 let aircraftRows = null;   // the family's aircraft, fetched the first time the aircraft split is chosen
 
@@ -47,7 +47,7 @@ function pushState() {
   if (state.kind !== defaultFlights(state.measure)) q.set('flights', state.kind);
   if (state.service !== 'all') q.set('service', state.service);
   q.set('split', state.split);
-  if (state.span !== 'flown') q.set('span', state.span);
+  if (state.span !== DEFAULT_SPAN) q.set('span', state.span);
   history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'flights', 'service', 'split', 'span'], `?${q}`)}`);
   dataLink();
 }
@@ -100,7 +100,7 @@ function draw() {
   const tips = periodRows(data, { key: (p) => p.year, order: res.series, format: measureFormat(state.measure, formatCount) });
   const colors = { ...seriesColours(res.series, isDark()), legend: true };
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 900, 1100),
+    width: chartWidth(box),
     height: 420,
     marginLeft: 64,
     style: { background: 'transparent', fontSize: '12px' },
@@ -158,8 +158,8 @@ async function main() {
   $('fam-kind').value = state.kind;
   $('fam-service').value = state.service;
   $('fam-split').value = state.split;
-  $('fam-span').value = state.span;
-  for (const [id, field] of [['fam-measure', 'measure'], ['fam-kind', 'kind'], ['fam-service', 'service'], ['fam-split', 'split'], ['fam-span', 'span']]) {
+  $('year-span').value = state.span;
+  for (const [id, field] of [['fam-measure', 'measure'], ['fam-kind', 'kind'], ['fam-service', 'service'], ['fam-split', 'split'], ['year-span', 'span']]) {
     $(id).addEventListener('change', async (e) => {
       if (field === 'measure' || field === 'kind') {
         // flights left at their default follow the measure (src/flights.js)

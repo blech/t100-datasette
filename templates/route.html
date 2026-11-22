@@ -20,7 +20,7 @@
         {%- if not europe %}
         <label>Split by <select id="chart-split" aria-label="Split by"></select></label>
         {%- endif %}
-        <label id="chart-span-label">Years <select id="chart-span" aria-label="Years shown"><option value="flown">years flown</option><option value="all">all years</option></select></label>
+        <label id="chart-span-label">Years {% include "_span_choice.html" %}</label>
       </div>
       <p class="note" id="highlight-line" hidden></p>
       <div id="route-chart-plot" aria-live="polite">Loading chart…</div>
