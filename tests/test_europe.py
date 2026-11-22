@@ -747,3 +747,8 @@ def test_a_european_route_spans_the_site_years(both):
     assert 'data-span-min="1990" data-span-max="2025"' in html
     assert 'data-min-year="2019"' in html and 'data-max-year="2020"' in html
     assert 'id="year-span"' in html
+
+
+def test_the_european_matrices_offer_the_year_span(both):
+    for path in ("/airports/europe/over-time", "/airports/europe/routes"):
+        assert 'id="year-span"' in get(both, path).text, path

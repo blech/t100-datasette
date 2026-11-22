@@ -24,7 +24,7 @@
       Show <select id="matrix-measure" aria-label="Measure"></select>
       on <select id="matrix-service" aria-label="Routes"><option value="all">all routes</option><option value="domestic">domestic routes</option><option value="international">international routes</option></select>
       for the top <select id="matrix-n" aria-label="Number of rows"><option>10</option><option>25</option><option selected>50</option></select>
-      routes, ranked by <select id="matrix-rank" aria-label="Year used to rank rows"><option value="all">all years</option><option value="latest">{{ last_year }} only</option></select>.
+      routes, ranked by <select id="matrix-rank" aria-label="Year used to rank rows"><option value="all">all years</option><option value="latest">{{ last_year }} only</option></select>, shown over {% include "_span_choice.html" %}.
     </p>
     <p class="chart-sentence">{% include "_each_choice.html" %}</p>
     <div class="key-row">

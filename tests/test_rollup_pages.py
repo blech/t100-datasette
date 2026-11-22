@@ -19,7 +19,7 @@ def test_page_renders_with_its_kind_and_assets(ds, path, kind):
 def test_settings_read_as_one_sentence(ds, path):
     html = get(ds, path).text
     sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', html, re.S).group(1)
-    assert re.findall(r'<select id="([^"]+)"', sentence) == ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank"]
+    assert re.findall(r'<select id="([^"]+)"', sentence) == ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank", "year-span"]
     assert 'id="matrix-scale"' in html
 
 
@@ -270,3 +270,12 @@ def test_airline_routes_and_changes_can_split_each_direction(ds, db_path):
 def delta(db_path):
     put(db_path, "carrier_group", [dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines Inc.")])
     put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F", deps=4, seats=400, passengers=300, freight=0)])
+
+
+@pytest.mark.parametrize("path", ["/airports/over-time", "/airports/routes", "/airlines/over-time", "/aircraft/over-time",
+                                  "/airlines/delta/routes", "/airlines/delta/aircraft"])
+def test_every_matrix_offers_the_year_span(ds, db_path, path):
+    put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F",
+                                             deps=4, seats=400, passengers=300, freight=0)])
+    html = get(ds, path).text
+    assert 'id="year-span"' in html and 'data-span-min="1990"' in html, path

@@ -88,6 +88,7 @@ def test_a_city_pair_page_names_its_cities_and_airports_in_the_order_given(ds, d
     assert r.status_code == 200
     assert "<h1>Los Angeles ↔ New York</h1>" in plain(r.text) and 'data-kind="citypair"' in r.text
     assert 'data-ma="32575" data-mb="31703"' in r.text
+    assert 'id="year-span"' in r.text  # its matrix offers all years or the years flown, as every matrix does
     intro = re.sub(r"<[^>]+>", "", r.text)  # each name a link, each code marked with its airport on hover
     assert "Los Angeles, CA (LAX, BUR) and New York, NY (JFK, EWR)" in intro and "2,474 miles" in r.text
     assert re.search(r'<abbr title="[^"]*LAX[^"]*">LAX</abbr>', r.text)
@@ -98,7 +99,7 @@ def test_a_city_pair_page_names_its_cities_and_airports_in_the_order_given(ds, d
     assert 'aria-current="page">New York<' in r.text
     # the cities settle domestic or international, and three pairs need no top-N menu
     sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', r.text, re.S).group(1)
-    assert re.findall(r'<select id="([^"]+)"', sentence) == ["matrix-measure", "matrix-rank"]
+    assert re.findall(r'<select id="([^"]+)"', sentence) == ["matrix-measure", "matrix-rank", "year-span"]
     words = lambda html: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html))
     assert "for all 3 routes," in words(sentence)
     assert "for both routes," in words(get(ds, "/airports/cities/32575/32457").text)
