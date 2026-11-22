@@ -18,7 +18,7 @@
       for the top <select id="matrix-n" aria-label="Number of destinations"><option>10</option><option selected>25</option><option>50</option></select>
       <select id="matrix-group" aria-label="Group rows by"><option value="city">cities (BTS markets)</option><option value="airport">airports</option></select>
       <select id="matrix-flown" aria-label="Which destinations"><option value="ever">ever flown</option><option value="after">first flown after {{ min_year }}</option><option value="dropped">dropped by {{ latest_year }}</option></select>,
-      ranked by <select id="matrix-rank" aria-label="Year used to rank destinations"><option value="">all years</option></select>.
+      ranked by <select id="matrix-rank" aria-label="Year used to rank destinations"><option value="">all years</option></select>, shown over {% include "_span_choice.html" %}.
     </p>
     <p class="chart-sentence">{% include "_dir_choice.html" %}</p>
     <div class="key-row">

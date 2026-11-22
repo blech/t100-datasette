@@ -752,3 +752,7 @@ def test_a_european_route_spans_the_site_years(both):
 def test_the_european_matrices_offer_the_year_span(both):
     for path in ("/airports/europe/over-time", "/airports/europe/routes"):
         assert 'id="year-span"' in get(both, path).text, path
+
+
+def test_a_european_airports_destinations_offer_the_year_span(both):
+    assert 'id="year-span"' in get(both, "/airports/europe/LHR/destinations").text
