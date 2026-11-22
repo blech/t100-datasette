@@ -532,6 +532,8 @@ databases:
           ORDER BY t.year, t.passengers DESC, t.airline_id
 
       destinations:
+        title: "Destinations from an airport, by month"
+        description: "One row per destination and month for one year of an origin airport's flights. A year is required: with none it returns no rows, because an airport's whole history (a hub's is about 90,000 rows) is slow to produce."
         sql: |
           SELECT
             year || '-' || printf('%02d', month) AS date,
@@ -544,7 +546,7 @@ databases:
             '/t100/route?origin=' || origin || '&dest=' || dest || '&_hide_sql=1' as more_detail
           FROM t100 AS t
           WHERE origin = :origin
-            AND (NULLIF(:year, '') IS NULL OR year = CAST(:year AS integer))
+            AND year = CAST(NULLIF(:year, '') AS integer)  -- no year gives no rows: all of a hub's years is ~90,000
           GROUP by dest, date
           ORDER BY
             date DESC,
