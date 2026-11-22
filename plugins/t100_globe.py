@@ -204,7 +204,8 @@ def extra_template_vars(request, datasette):
     if request.path.startswith("/airports/europe"):
         from t_avia import carry_to_over_time  # imported late: t_avia is loaded as a plugin of its own
         views = carry_to_over_time(views, request)
-    return {"nav_section": section_of(request.path), "nav_views": views, "nav_site": site, "nav_crumb_label": crumb_label}
+    return {"nav_section": section_of(request.path), "nav_views": views, "nav_site": site, "nav_crumb_label": crumb_label,
+            "nav_years": year_range(datasette)}  # every chart's "all years" (static/charts/src/span.js), on <body>
 
 
 async def is_foreign(datasette, code):

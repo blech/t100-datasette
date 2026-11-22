@@ -19,7 +19,7 @@
 {{ modulepreload("/static/search/main.js") }}
 {%- block head %}{% endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body{% if nav_years %} data-span-min="{{ nav_years[0] }}" data-span-max="{{ nav_years[1] }}"{% endif %}{% block body_attrs %}{% endblock %}>
 {%- block body %}
   <main>
     {% include "_nav.html" %}

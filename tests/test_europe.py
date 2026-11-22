@@ -733,3 +733,9 @@ def test_the_over_time_view_carries_the_lists_measure_and_count(both):
     assert over_time("/airports/europe/countries?year=2019&sort=flights") == "/airports/europe/over-time?measure=deps"
     assert over_time("/airports/europe?year=2019&sort=destinations") == "/airports/europe/over-time"
     assert over_time("/airports/europe/routes?measure=freight") == "/airports/europe/over-time"  # only the lists carry it
+
+
+def test_every_page_carries_the_site_year_range(both):
+    # the charts' "all years" runs over datasette.yml's min_year..max_year on every page, the European ones too
+    for path in ("/", "/airports/over-time", "/aircraft/makers", "/airports/europe/over-time", "/airports/europe/LHR/JFK"):
+        assert 'data-span-min="1990" data-span-max="2025"' in get(both, path).text, path
