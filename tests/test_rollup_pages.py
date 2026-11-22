@@ -279,3 +279,10 @@ def test_every_matrix_offers_the_year_span(ds, db_path, path):
                                              deps=4, seats=400, passengers=300, freight=0)])
     html = get(ds, path).text
     assert 'id="year-span"' in html and 'data-span-min="1990"' in html, path
+
+
+@pytest.mark.parametrize("path", ["/aircraft/makers", "/aircraft/groups"])
+def test_makers_and_engines_offer_the_year_span(ds, path):
+    html = get(ds, path).text
+    sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', html, re.S).group(1)
+    assert re.findall(r'<select id="([^"]+)"', sentence)[-1] == "year-span", path  # the last choice in its sentence
