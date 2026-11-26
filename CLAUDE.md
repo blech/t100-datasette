@@ -11,7 +11,7 @@ Datasette project visualising BTS T-100 flight data (1990-2025). `README.md` is 
 ## The database
 
 - `t100.db` is ~2.9GB, uncommitted (`*.db` and `*.csv` are gitignored apart from the `data/` rules files). Don't scan it casually: use indexed queries and `LIMIT`, and prefer the rollup tables to the segment tables.
-- The derived/rollup tables are rebuilt with `build_database.rebuild_derived_tables` after loading data or editing `data/aircraft_families.csv`, `data/carrier_groups.csv` or `data/carrier_names.csv`.
+- The derived/rollup tables are rebuilt with `build_database.rebuild_derived_tables` after loading data or editing `data/aircraft_families.csv`, `data/carrier_groups.csv` or `data/carrier_names.csv`. For a name or group edit alone, `scripts/rebuild_names.py` rebuilds just the seven tables it reaches (not only `carrier_group`: five rollups copy its group ids or names, and `search_index` reads them).
 - `schema.sql` is generated from `build_database.py`. Change the Python, not the SQL.
 - New tables/columns must exist on the Fly volume before a code deploy, or the post-deploy smoke check fails.
 - When a new year of data is loaded, bump `max_year` under `plugins: t100_globe` in `datasette.yml`.
