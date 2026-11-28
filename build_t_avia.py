@@ -497,19 +497,37 @@ def write_search(db):
     return len(rows)
 
 
-def write_airports(db, t100, countries):
-    known = openflights(t100)
-    extra = read_airport_overrides(HERE / "data" / "avia_airport_overrides.csv")
-    used = {r[0] for r in db.execute("SELECT airport FROM route_year UNION SELECT other FROM route_year")}
-    reporting = {r[0]: (r[1], r[2]) for r in db.execute("SELECT airport, MIN(year), MAX(year) FROM route_year GROUP BY airport")}
-    taken = {v[0] for v in known.values() if v[0]}
-    rows = []
-    for icao in sorted(used):
+def place_airports(used, known, extra):
+    """ICAO -> (IATA or None, name, city, country, lat, lon) for each airport in `used`: OpenFlights' (`known`), with the
+    overrides' (`extra`) values winning where they give one. An override's IATA code is claimed from whichever airport
+    OpenFlights gives it to (Castellón's CDT is OpenFlights' under LEDS, not its own LECH), which then shows as its ICAO code,
+    so no code names two airports; two overrides claiming one code stop the build."""
+    claimed = {}
+    for icao, o in extra.items():
+        if o[0]:
+            if o[0] in claimed:
+                raise ValueError(f"{o[0]} is claimed by both {claimed[o[0]]} and {icao} in avia_airport_overrides.csv")
+            claimed[o[0]] = icao
+    out = {}
+    for icao in used:
         base = known.get(icao, (None,) * 6)
         override = extra.get(icao, (None,) * 6)
         iata, name, city, country, lat, lon = (o if o is not None else b for o, b in zip(override, base))
-        if override[0] and override[0] in taken and override[0] != base[0]:
-            iata = base[0]  # an override's IATA code another airport already has is ignored
+        if claimed.get(iata, icao) != icao:
+            iata = None
+        out[icao] = (iata, name, city, country, lat, lon)
+    return out
+
+
+def write_airports(db, t100, countries):
+    extra = read_airport_overrides(HERE / "data" / "avia_airport_overrides.csv")
+    used = {r[0] for r in db.execute("SELECT airport FROM route_year UNION SELECT other FROM route_year")}
+    reporting = {r[0]: (r[1], r[2]) for r in db.execute("SELECT airport, MIN(year), MAX(year) FROM route_year GROUP BY airport")}
+    placed = place_airports(used, openflights(t100), extra)
+    rows = []
+    for icao in sorted(used):
+        iata, name, city, country, lat, lon = placed[icao]
+        override = extra.get(icao, (None,) * 6)
         first, last = reporting.get(icao, (None, None))
         placeholder = bool(PLACEHOLDER.match(icao)) and not override[1]  # a placeholder the overrides name is a place (LF90: Paris)
         rows.append((icao, iata or icao, name or ("Other or unknown airports" if placeholder else None), city, country, countries.get(icao), lat, lon,

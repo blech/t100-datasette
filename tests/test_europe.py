@@ -75,6 +75,33 @@ def test_the_overrides_merge_rhodes_and_santorini_and_name_paris():
     assert paris[0] == "PAR" and paris[1].startswith("Paris")
 
 
+def test_an_override_claims_its_iata_code_from_the_airport_openflights_gives_it_to():
+    known = {"LEDS": ("CDT", "Castellón-Costa Azahar Airport", "Castellón de la Plana", "Spain", 40.2, 0.07),
+             "EGSS": ("STN", "London Stansted Airport", "London", "United Kingdom", 51.9, 0.24)}
+    extra = {"LECH": ("CDT", "Castellón–Costa Azahar Airport", "Castellón de la Plana", "Spain", 40.2, 0.07)}
+    placed = b.place_airports(["EGSS", "LECH", "LEDS"], known, extra)
+    assert placed["LECH"] == extra["LECH"]
+    assert placed["LEDS"][0] is None  # it gives the code up, so it shows as its ICAO code
+    assert placed["EGSS"] == known["EGSS"]
+
+
+def test_an_override_fills_in_only_what_it_gives():
+    known = {"EDDB": ("SXF", "Berlin-Schönefeld Airport", "Berlin", "Germany", 52.38, 13.52)}
+    extra = {"EDDB": ("BER", "Berlin Brandenburg Airport", None, None, None, None)}
+    assert b.place_airports(["EDDB"], known, extra)["EDDB"] == ("BER", "Berlin Brandenburg Airport", "Berlin", "Germany", 52.38, 13.52)
+
+
+def test_two_overrides_claiming_one_iata_code_stop_the_build():
+    extra = {"AAAA": ("XXX", None, None, None, None, None), "BBBB": ("XXX", None, None, None, None, None)}
+    with pytest.raises(ValueError, match="XXX"):
+        b.place_airports(["AAAA", "BBBB"], {}, extra)
+
+
+def test_castellon_is_placed_under_its_own_code():
+    lech = b.read_airport_overrides(ROOT / "data" / "avia_airport_overrides.csv")["LECH"]
+    assert lech[0] == "CDT" and lech[4] is not None and lech[5] is not None
+
+
 def test_atatürk_adds_to_istanbul_airport():
     assert b.ALIASES["LTBA"] == "LTFM" and b.SUMMED == {"LTBA"}
 
