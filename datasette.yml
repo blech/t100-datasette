@@ -712,7 +712,7 @@ databases:
       # the same, one row per member airline too: the over-time matrix opens a group into them, and the mergers page stacks them
       carrier_member_by_year:
         title: "Airline groups and their member airlines by year"
-        description: "One row per airline group, member airline, year, service and kind."
+        description: "One row per airline group, member airline, year, service and kind. Give group for one group's airlines; leave it empty for every group."
         sql: |
           SELECT
             d.year, d.group_id, d.group_name, d.airline_id,
@@ -724,6 +724,7 @@ databases:
             SUM(d.deps) AS deps, SUM(d.seats) AS seats, SUM(d.passengers) AS passengers, SUM(d.freight) AS freight
           FROM carrier_group_year d
             LEFT JOIN carrier_group g ON g.airline_id = d.airline_id
+          WHERE (:group = '' OR d.group_id = :group)
           GROUP BY d.year, d.group_id, d.group_name, d.airline_id, airline_name, airline_brand, group_kind, service, kind
           ORDER BY d.year, d.group_name, d.airline_id
 

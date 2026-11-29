@@ -3,7 +3,8 @@ import { setDataLink } from '/static/common/datalink.js';
 import { MATRIX_MEASURES, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
 import { FLIGHTS, defaultFlights, settle, offeredBy } from '/static/charts/src/flights.js';
 import { setMenus, offerOnly } from '/static/common/menus.js';
-import { classifyRoutes, summariseRoutes, formatYearMonth } from '/static/charts/src/airline.js';
+import { classifyRoutes, summariseRoutes, formatYearMonth, sizePoints } from '/static/charts/src/airline.js';
+import { groupMembers } from '/static/charts/src/mergers.js';
 import { pairsGone, flownText, mostText } from '/static/charts/src/gone.js';
 import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
@@ -30,9 +31,11 @@ const $ = (id) => document.getElementById(id);
 const each = new URLSearchParams(location.search).get('dir') === 'each';
 const minDefault = () => [...$('al-min').options].find((o) => o.defaultSelected)?.value || '1';
 const word = each ? 'departures' : 'flights';
-const LB_PER_SHORT_TON = 2000;
+// the size chart's splits: a merged group's (or one airline's under several ids) can also split by its airlines
+const SPLITS = isGroup ? ['service', 'kind', 'airline'] : ['service', 'kind'];
 
-let detail = [];
+let detail = []; // carrier_group_detail's rows, or a group's carrier_member_by_year rows, which carry each airline too
+let members = null; // a group's airlines in the mergers chart's order, names and colours (groupMembers)
 let places = new Map();
 let routes = [];
 let gone = []; // pairs dropped at any point (carrier_routes_gone): dropped, or added and dropped again in between
@@ -58,20 +61,17 @@ function drawSize() {
   const measure = $('al-measure').value, kind = $('al-kind').value, split = $('al-split').value;
   // the October 2002 note, for an airline whose data show it: while the chart counts all-cargo flights, whatever it measures
   if ($('reporting-note')) $('reporting-note').hidden = kind === 'passenger';
-  const data = [];
-  const years = [];
-  const seriesOf = (r) => (split === 'kind' ? r.kind : r.service);
-  for (const r of detail) {
-    if (kind !== 'all' && r.kind !== kind) continue;
-    const v = (Number(r[measure]) || 0) / (measure === 'freight' ? LB_PER_SHORT_TON : 1);
-    data.push({ year: String(r.year), series: seriesOf(r), value: v });
-    if (!years.includes(r.year)) years.push(r.year);
-  }
+  const byAirline = split === 'airline' && members;
+  const seriesOf = byAirline ? (r) => members.seriesOf.get(r.airline_id) : split === 'kind' ? (r) => r.kind : (r) => r.service;
+  const data = sizePoints(detail, { measure, kind, seriesOf });
+  const years = [...new Set(data.map((d) => Number(d.year)))];
   const box = $('size-chart');
   if (!data.length) { box.textContent = `No ${unit(measure)} for this selection.`; return; }
-  const series = split === 'kind' ? ['passenger', 'freight'] : ['domestic', 'international'];
   const p = palette(isDark());
-  const range = split === 'kind' ? [p.kind.passenger, p.kind.freight] : [p.service.domestic, p.service.international];
+  // by airline: the survivor at the bottom and the airlines it absorbed above, in the mergers chart's colours
+  const series = byAirline ? members.series : split === 'kind' ? ['passenger', 'freight'] : ['domestic', 'international'];
+  const range = byAirline ? members.series.map((s) => members.colours.get(s))
+    : split === 'kind' ? [p.kind.passenger, p.kind.freight] : [p.service.domestic, p.service.international];
   plot(box, {
     x: yearAxis(years), y: { ...millionsAxis(stackMax(data, 'year'), axisLabel(measure, MATRIX_MEASURES[measure])), grid: true, tickSize: 0 },
     color: { domain: series, range, legend: true },
@@ -191,7 +191,7 @@ async function main() {
     const pick = (key, allowed, fallback) => (allowed.includes(qs.get(key)) ? qs.get(key) : fallback);
     $('al-measure').value = pick('measure', Object.keys(MATRIX_MEASURES), 'passengers');
     $('al-kind').value = pick('flights', FLIGHTS, defaultFlights($('al-measure').value));
-    $('al-split').value = pick('split', ['service', 'kind'], 'service');
+    $('al-split').value = pick('split', SPLITS, 'service');
     $('year-span').value = parseSpan(qs.get('span'));
   }
   if (hasChanges) {
@@ -202,13 +202,17 @@ async function main() {
     $('al-b').value = within(qs.get('to'), String(lastYear));
     $('al-a').value = within(qs.get('from'), String(Math.max(firstYear, lastYear - 6)));
   }
-  if (hasSize) setDataLink('carrier_group_detail', { group, airline });
+  // a group's chart reads its airlines' rows, so it can split by them; they add up to what carrier_group_detail gives
+  const [sizeQuery, sizeParams] = isGroup ? ['carrier_member_by_year', { group }] : ['carrier_group_detail', { group, airline }];
+  if (hasSize) setDataLink(sizeQuery, sizeParams);
   try {
     const [d, airports] = await Promise.all([
-      hasSize ? fetchRows(queryUrl('carrier_group_detail', { group, airline })) : null,
+      hasSize ? fetchRows(queryUrl(sizeQuery, sizeParams)) : null,
       hasChanges ? fetchRows(queryUrl('airports')) : null,
     ]);
     if (d) detail = d.rows;
+    // the mergers chart picks a group's survivor by the site's latest year, so the colours match it
+    if (d && isGroup) members = groupMembers(detail, siteYears(document.body.dataset).max);
     if (airports) places = new Map(airports.rows.map((r) => [r.code, r.place]));
   } catch (err) {
     console.error(err);
@@ -232,7 +236,7 @@ async function main() {
       remember('split', menus.split.value, 'service');
     };
     const asked = settings();
-    const offered = offeredBy(detail, { measures: Object.keys(MATRIX_MEASURES), splits: ['service', 'kind'] });
+    const offered = offeredBy(detail, { measures: Object.keys(MATRIX_MEASURES), splits: SPLITS });
     offerOnly(menus, offered);
     let current = settle(asked, null, { offered });
     setMenus(menus, current);

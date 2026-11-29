@@ -48,6 +48,14 @@ def test_carrier_member_by_year_keeps_each_member_of_a_group(ds, db_path):
         ("19790", "Delta Air Lines Inc.", "delta", 300), ("19386", "Northwest Airlines Inc.", "delta", 100)}
 
 
+def test_carrier_member_by_year_takes_one_group_or_every_group(ds, db_path):
+    put(db_path, "carrier_group_year", [member(2005, "19790", "delta", 300), member(2005, "19386", "delta", 100), member(2005, "99999", "solo", 5)])
+    one = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects&group=delta")["rows"]
+    assert sorted(r["airline_id"] for r in one) == ["19386", "19790"]
+    every = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects&group=")["rows"]
+    assert len(every) == 3
+
+
 def test_carrier_member_by_year_names_an_airline_with_no_group_row_after_its_group(ds, db_path):
     put(db_path, "carrier_group_year", [member(2005, "99999", "solo", 5)])
     row = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects")["rows"][0]

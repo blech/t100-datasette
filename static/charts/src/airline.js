@@ -130,3 +130,20 @@ export function findAirline(options, text) {
   const hits = options.filter((o) => o.value.toLowerCase() === want);
   return hits.length === 1 ? hits[0] : null;
 }
+
+const LB_PER_SHORT_TON = 2000;
+
+// rows of carrier_group_detail or carrier_member_by_year -> the size chart's points: one { year, series, value } per year and series,
+// the rows in it added up (split by service with all flights, each year has a passenger and a freight row), freight in short tons
+export function sizePoints(rows, { measure, kind, seriesOf }) {
+  const points = new Map();
+  for (const r of rows) {
+    if (kind !== 'all' && r.kind !== kind) continue;
+    const series = seriesOf(r);
+    const key = JSON.stringify([r.year, series]);
+    const p = points.get(key) || { year: String(r.year), series, value: 0 };
+    p.value += (Number(r[measure]) || 0) / (measure === 'freight' ? LB_PER_SHORT_TON : 1);
+    points.set(key, p);
+  }
+  return [...points.values()];
+}

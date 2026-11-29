@@ -10,6 +10,65 @@ export function shade(hex, t) {
 // by spreading them if there are more than three
 const absorbedShade = (j, count) => 0.3 + Math.min(0.2, 0.5 / Math.max(1, count - 1)) * (j - 1);
 
+// each airline in the rows: { id, group, groupName, brand, total, byYear: Map(year -> passengers), flew: years it flew at all },
+// and every airline's passengers by year
+function collect(rows) {
+  const flown = new Map();
+  const totals = new Map();
+  for (const r of rows) {
+    const passengers = Number(r.passengers) || 0;
+    totals.set(r.year, (totals.get(r.year) || 0) + passengers);
+    const a = flown.get(r.airline_id) || { id: r.airline_id, group: r.group_id, groupName: r.group_name, brand: r.airline_brand, total: 0, byYear: new Map(), flew: new Set() };
+    flown.set(r.airline_id, a);
+    a.total += passengers;
+    a.byYear.set(r.year, (a.byYear.get(r.year) || 0) + passengers);
+    if (passengers > 0 || Number(r.deps) > 0 || Number(r.freight) > 0) a.flew.add(r.year);
+  }
+  return { flown, totals };
+}
+
+// a group's airlines as its charts stack them: the survivor first (the busiest in `latest`, else over all years), then the airlines
+// it absorbed, biggest first
+function orderMembers(members, latest) {
+  const inLatest = (a) => a.byYear.get(latest) || 0;
+  const bySize = (a, b) => b.total - a.total || a.id.localeCompare(b.id);
+  const [survivor, ...rest] = [...members].sort((a, b) => inLatest(b) - inLatest(a) || bySize(a, b));
+  return [survivor, ...rest.sort(bySize)];
+}
+
+// each airline's series name: its short name; two that share one add the years they flew, and two that share those too their ids
+function seriesNames(airlines) {
+  const count = (labels) => labels.reduce((m, l) => m.set(l, (m.get(l) || 0) + 1), new Map());
+  const span = (a) => {
+    const years = [...a.flew].sort((x, y) => x - y);
+    return years.length ? (years[0] === years.at(-1) ? `${years[0]}` : `${years[0]}–${years.at(-1)}`) : a.id;
+  };
+  const brands = count(airlines.map((a) => a.brand));
+  const dated = airlines.map((a) => (brands.get(a.brand) > 1 ? `${a.brand} (${span(a)})` : a.brand));
+  const clash = count(dated);
+  return new Map(airlines.map((a, i) => [a.id, clash.get(dated[i]) > 1 ? `${a.brand} (${a.id})` : dated[i]]));
+}
+
+// a group's colours, in its stacking order: the survivor's own, then lighter shades of it
+const memberColours = (colour, airlines) => airlines.map((a, j) => (j === 0 ? colour : shade(colour, absorbedShade(j, airlines.length - 1))));
+
+// Rows from carrier_member_by_year for one group -> its airline page's split by airline, as the mergers chart draws that group:
+//   series   names, survivor first;   seriesOf  airline_id -> series name;   colours  series name -> colour
+// `latest` is the site's latest year, which the mergers chart picks its survivors by. An airline that carried no passengers (a
+// freighter) is put last.
+export function groupMembers(rows, latest) {
+  const { flown } = collect(rows);
+  const airlines = [...flown.values()];
+  const carried = airlines.filter((a) => a.total > 0);
+  const others = airlines.filter((a) => a.total <= 0 && a.flew.size).sort((a, b) => a.id.localeCompare(b.id));
+  const ordered = [...(carried.length ? orderMembers(carried, latest) : []), ...others];
+  if (!ordered.length) return { series: [], seriesOf: new Map(), colours: new Map() };
+  const names = seriesNames(ordered);
+  const series = ordered.map((a) => names.get(a.id));
+  const palette = memberColours(airlineColours([ordered[0].brand])[0], ordered);
+  return { series, seriesOf: names, colours: new Map(series.map((s, i) => [s, palette[i]])) };
+}
+
 // Rows from carrier_member_by_year -> the mergers chart: the airline groups that absorbed another, each survivor's band with its
 // absorbed airlines stacked on it in lighter shades of its colour, then everyone else. Survivors are ordered by their size in the
 // latest year, absorbed airlines by their size over all years.
@@ -19,16 +78,7 @@ const absorbedShade = (j, count) => 0.3 + Math.min(0.2, 0.5 / Math.max(1, count 
 //           busiest year { year, passengers }
 //   colours series -> colour;   years  [first, last]
 export function mergerBands(rows) {
-  const flown = new Map(); // airline_id -> { id, group, groupName, name, total, byYear: Map(year -> passengers) }
-  const totals = new Map(); // year -> every airline's passengers
-  for (const r of rows) {
-    const passengers = Number(r.passengers) || 0;
-    totals.set(r.year, (totals.get(r.year) || 0) + passengers);
-    const a = flown.get(r.airline_id) || { id: r.airline_id, group: r.group_id, groupName: r.group_name, brand: r.airline_brand, total: 0, byYear: new Map() };
-    flown.set(r.airline_id, a);
-    a.total += passengers;
-    a.byYear.set(r.year, (a.byYear.get(r.year) || 0) + passengers);
-  }
+  const { flown, totals } = collect(rows);
   const years = [...totals.keys()].sort((a, b) => a - b);
   const latest = years.at(-1);
   const inLatest = (a) => a.byYear.get(latest) || 0;
@@ -38,21 +88,16 @@ export function mergerBands(rows) {
   for (const a of flown.values()) if (a.total > 0) byGroup.set(a.group, [...(byGroup.get(a.group) || []), a]);
   const groups = [...byGroup.entries()]
     .filter(([id, members]) => members.length > 1 && !sameAirline.has(id))
-    .map(([id, members]) => {
-      const ordered = [...members].sort((a, b) => inLatest(b) - inLatest(a) || b.total - a.total || a.id.localeCompare(b.id));
-      return { id, name: members[0].groupName, airlines: [ordered[0], ...ordered.slice(1).sort((a, b) => b.total - a.total || a.id.localeCompare(b.id))] };
-    })
+    .map(([id, members]) => ({ id, name: members[0].groupName, airlines: orderMembers(members, latest) }))
     .sort((a, b) => inLatest(b.airlines[0]) - inLatest(a.airlines[0]) || a.id.localeCompare(b.id));
 
-  // a series is named for its airline; two with the same short name are told apart by their id
+  // a series is named for its airline (seriesNames tells apart two with the same short name)
   const everyone = groups.flatMap((g) => g.airlines);
-  const uses = new Map();
-  for (const a of everyone) uses.set(a.brand, (uses.get(a.brand) || 0) + 1);
-  const seriesOf = new Map(everyone.map((a) => [a.id, uses.get(a.brand) > 1 ? `${a.brand} (${a.id})` : a.brand]));
+  const seriesOf = seriesNames(everyone);
 
   const survivorColours = airlineColours(groups.map((g) => g.airlines[0].brand));
   const colours = new Map();
-  groups.forEach((g, i) => g.airlines.forEach((a, j) => colours.set(seriesOf.get(a.id), j === 0 ? survivorColours[i] : shade(survivorColours[i], absorbedShade(j, g.airlines.length - 1)))));
+  groups.forEach((g, i) => memberColours(survivorColours[i], g.airlines).forEach((c, j) => colours.set(seriesOf.get(g.airlines[j].id), c)));
 
   const series = [...everyone.map((a) => seriesOf.get(a.id)), OTHER_AIRLINES];
   const pointsOf = new Map(); // airline_id -> its band's points

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shade, mergerBands } from '../src/mergers.js';
+import { shade, mergerBands, groupMembers } from '../src/mergers.js';
 import { airlineColours, OTHER_AIRLINES } from '../../home/src/airlines.js';
 
 // the chart labels come from airline_brand; airline_name is the longer name, which must make no difference
@@ -79,7 +79,36 @@ test('two airlines with the same short name keep distinct series', () => {
   const twins = [m(2000, '1', 'g', 'Foo Airways', 5), m(2000, '2', 'g', 'Foo Airways', 3), m(2001, '1', 'g', 'Foo Airways', 5)];
   const { series } = mergerBands(twins);
   assert.equal(new Set(series).size, series.length);
-  assert.ok(series.includes('Foo Airways (1)') && series.includes('Foo Airways (2)'));
+  assert.ok(series.includes('Foo Airways (2000–2001)') && series.includes('Foo Airways (2000)'), series.join());
+});
+
+test('two airlines with the same short name and the same years are told apart by their ids', () => {
+  const { series } = mergerBands([m(2000, '1', 'g', 'Foo Airways', 5), m(2000, '2', 'g', 'Foo Airways', 3)]);
+  assert.ok(series.includes('Foo Airways (1)') && series.includes('Foo Airways (2)'), series.join());
+});
+
+test('a group page gets the mergers chart\'s order, names and colours for its airlines', () => {
+  const delta = rows.filter((r) => r.group_id === 'delta');
+  const mine = groupMembers(delta, 2025);
+  const all = mergerBands(rows);
+  assert.deepEqual(mine.series, all.groups.find((g) => g.id === 'delta').members);
+  for (const name of mine.series) assert.equal(mine.colours.get(name), all.colours.get(name), name);
+  assert.equal(mine.seriesOf.get('19386'), 'Northwest');
+});
+
+test('a group page\'s survivor is the airline flying in the site\'s latest year, though the group\'s own rows end earlier', () => {
+  // Bigger flew more in all, but only Later flew in 2020; the site runs to 2025, when neither flew, so totals decide
+  const g = [m(2000, '1', 'x', 'Bigger', 900), m(2020, '2', 'x', 'Later', 10)];
+  assert.deepEqual(groupMembers(g, 2025).series, ['Bigger', 'Later']);
+  assert.deepEqual(groupMembers(g, 2020).series, ['Later', 'Bigger']);
+});
+
+test('a group of one airline under two ids still gets a series for each, by years', () => {
+  const porter = [m(2007, '21226', 'porter', 'Porter', 5, { group_kind: 'same-airline' }), m(2025, '21226', 'porter', 'Porter', 9, { group_kind: 'same-airline' }),
+    m(2025, '22145', 'porter', 'Porter', 1, { group_kind: 'same-airline' })];
+  const { series, colours } = groupMembers(porter, 2025);
+  assert.deepEqual(series, ['Porter (2007–2025)', 'Porter (2025)']);
+  assert.equal(colours.size, 2);
 });
 
 test('years run from the first to the last in the data', () => {

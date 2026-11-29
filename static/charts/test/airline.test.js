@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyRoutes, summariseRoutes, formatYearMonth, mapRoutes, centreOf, airlineOptions, findAirline, mergeMembers } from '../src/airline.js';
+import { classifyRoutes, summariseRoutes, formatYearMonth, mapRoutes, centreOf, airlineOptions, findAirline, mergeMembers, sizePoints } from '../src/airline.js';
+
+test('sizePoints gives one point per year and series, adding up the rows that fall in it', () => {
+  const rows = [
+    { year: 2005, airline_id: '1', service: 'domestic', kind: 'passenger', passengers: 300 },
+    { year: 2005, airline_id: '1', service: 'domestic', kind: 'freight', passengers: 10 },
+    { year: 2005, airline_id: '2', service: 'domestic', kind: 'passenger', passengers: 100 },
+    { year: 2006, airline_id: '2', service: 'international', kind: 'passenger', passengers: 50 },
+  ];
+  const byService = sizePoints(rows, { measure: 'passengers', kind: 'all', seriesOf: (r) => r.service });
+  assert.deepEqual(byService, [{ year: '2005', series: 'domestic', value: 410 }, { year: '2006', series: 'international', value: 50 }]);
+  const byAirline = sizePoints(rows, { measure: 'passengers', kind: 'passenger', seriesOf: (r) => `a${r.airline_id}` });
+  assert.deepEqual(byAirline, [{ year: '2005', series: 'a1', value: 300 }, { year: '2005', series: 'a2', value: 100 }, { year: '2006', series: 'a2', value: 50 }]);
+});
+
+test('sizePoints counts freight in short tons', () => {
+  const rows = [{ year: 2005, service: 'domestic', kind: 'freight', freight: 4000 }];
+  assert.deepEqual(sizePoints(rows, { measure: 'freight', kind: 'all', seriesOf: (r) => r.service }), [{ year: '2005', series: 'domestic', value: 2 }]);
+});
 
 const r = (origin, dest, deps_a, deps_b) => ({ origin, dest, deps_a, deps_b });
 

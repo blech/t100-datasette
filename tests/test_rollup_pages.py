@@ -124,6 +124,15 @@ def test_a_merged_group_lists_its_members_and_each_member_has_a_page_of_its_own(
     assert get(ds, "/airlines/00000").status_code == 404
 
 
+def test_only_a_group_of_several_airlines_can_be_split_by_airline(ds, db_path):
+    year = lambda airline, group, y: dict(year=y, group_id=group, group_name=group, airline_id=airline, domestic=1, service_class="F", deps=5, seats=0, passengers=0, freight=0)
+    put(db_path, "carrier_group_year", [year("19790", "delta", 2019), year("19386", "delta", 2008), year("20416", "20416", 2019)])
+    split = lambda path: re.search(r'<select id="al-split"[^>]*>(.*?)</select>', get(ds, path).text, re.S).group(1)
+    assert '<option value="airline">airline</option>' in split("/airlines/delta")
+    assert 'value="airline"' not in split("/airlines/19386")  # one member of the group
+    assert 'value="airline"' not in split("/airlines/20416")  # an airline on its own
+
+
 def test_aircraft_is_the_table_and_the_maker_chart_is_beside_it(ds):
     table = get(ds, "/aircraft")
     assert table.status_code == 200
