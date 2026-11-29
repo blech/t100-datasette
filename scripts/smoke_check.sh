@@ -65,10 +65,10 @@ check 200 "/t100/top_airports.json?year=2025&_shape=objects"        '"ATL"'
 check 200 "/t100/routes_by_year.json?origin=SFO&_shape=objects"     '"LAX"'
 check 200 "/t100/route.json?origin=SFO&dest=LHR&_shape=objects"     '"carrier"'
 check 200 "/t100/family_by_year.json?_shape=objects"                '"Boeing 737"'
-check 200 "/t100/carrier_group_by_year.json?_shape=objects"         '"Delta (incl. Northwest)"'
+check 200 "/t100/carrier_group_by_year.json?_shape=objects"         '"group_name": "Delta"'
 check 200 "/t100/engines_by_year.json?_shape=objects"               '"distance_band"'
 check 200 "/t100/carrier_concentration.json?_shape=objects"         '"top4"'
-check 200 "/t100/top_carrier_history.json?year=2025&_shape=objects"  '"Southwest Airlines Co."'
+check 200 "/t100/top_carrier_history.json?year=2025&_shape=objects"  '"Southwest Airlines"'
 check 200 "/t100/busiest_routes_year.json?year=2025&n=50&service=&_shape=objects"  '"LAX"'
 check 200 "/t100/airport_movers.json?measure=destinations&from_year=1990&to_year=2025&min_value=10&_shape=objects"  '"vs_median"'  # the slowest query: all 36 years' routes, under the 5 second limit
 check 200 "/t100/busiest_airports.json?year=2025&_shape=objects"    '"ATL"'
@@ -80,7 +80,7 @@ check 200 "/t100/aircraft_by_year.json?_size=1&_shape=objects"           '"aircr
 check 200 "/t100/type_table.json?year=2019&_shape=objects"          '"Boeing 737'
 check 200 "/t100/maker_by_year.json?_shape=objects"                 '"maker": "Boeing"'
 check 404 /airports/SFO/LH
-check 200 "/t100/airline_list.json?_shape=objects"                  '"Delta (incl. Northwest)"'
+check 200 "/t100/airline_list.json?_shape=objects"                  '"name": "Delta"'
 check 200 "/t100/carrier_route_counts.json?group=delta&airline=&min=12&_shape=objects" '"pairs"'
 check 200 "/t100/carrier_aircraft_by_year.json?group=alaska&airline=21171&_shape=objects" '"aircraft_name"'
 # the European airports (t_avia.db on the volume beside t100.db)
