@@ -27,7 +27,7 @@
       Show <select id="matrix-measure" aria-label="Measure"></select>
       for <span id="matrix-rows">{% if pair_count > 10 %}<select id="matrix-n" aria-label="Number of rows">{% for k in (10, 25) if k < pair_count %}<option value="{{ k }}">top {{ k }}</option>{% endfor %}<option value="50" selected>{% if pair_count <= 50 %}all {{ pair_count }}{% else %}top 50{% endif %}</option></select>
       routes{% elif pair_count == 1 %}its one route{% elif pair_count == 2 %}both routes{% else %}all {{ pair_count }} routes{% endif %}</span>,
-      ranked by <select id="matrix-rank" aria-label="Year used to rank rows"><option value="">all years</option></select>.
+      ranked by <select id="matrix-rank" aria-label="Year used to rank rows"><option value="">all years</option></select>, shown over {% include "_span_choice.html" %}.
     </p>
     <div class="key-row">
       <fieldset id="matrix-scale" class="scale-choice">

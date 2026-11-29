@@ -8,6 +8,7 @@ import { attachHighlight } from '/static/common/highlight.js';
 import { formatCount } from '/static/common/numbers.js';
 import { FLIGHTS, defaultFlights, settle } from '/static/charts/src/flights.js';
 import { setMenus } from '/static/common/menus.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -17,6 +18,7 @@ const state = {
   measure: pick('emeasure', Object.keys(MEASURES), 'deps'),
   // a link from before the range (?eband=) opens as the same range
   ...(legacyBand(params.get('eband')) || bandRange(params.get('efrom') ?? '3000', params.get('eto') ?? 'any')),
+  span: parseSpan(params.get('span')), // all years (the site's), or only those with data
 };
 state.kind = pick('ekind', FLIGHTS, defaultFlights(state.measure));
 let rows = [];
@@ -24,7 +26,7 @@ let rows = [];
 function pushState() {
   const q = new URLSearchParams(location.search);
   q.delete('eband');
-  for (const [key, value, fallback] of [['emeasure', state.measure, 'deps'], ['ekind', state.kind, defaultFlights(state.measure)], ['efrom', state.from, '3000'], ['eto', state.to, 'any']]) {
+  for (const [key, value, fallback] of [['emeasure', state.measure, 'deps'], ['ekind', state.kind, defaultFlights(state.measure)], ['efrom', state.from, '3000'], ['eto', state.to, 'any'], ['span', state.span, DEFAULT_SPAN]]) {
     if (value === fallback) q.delete(key); else q.set(key, value);
   }
   const s = q.toString();
@@ -38,16 +40,18 @@ function draw() {
   const res = buildEngineShares(rows, state);
   if (!res.points.length) { box.textContent = 'Nothing to chart for this selection.'; return; }
   const unit = MEASURES[state.measure];
+  // the site's years, or zoomed to those with data; the axis is continuous, so only its ends matter
+  const years = yearDomain(res.points.map((p) => p.year), { span: state.span, ...siteYears(document.body.dataset) });
   const tips = periodRows(res.points, {
     key: (p) => p.year, order: ENGINE_SERIES, value: (p) => p.share, top: () => 1,
     format: (v) => `${(v * 100).toFixed(1)}%`, extra: (p) => formatCount(p.amount),
   });
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 900, 1100),
+    width: chartWidth(box),
     height: 380,
     marginLeft: 48,
     style: { background: 'transparent', fontSize: '12px' },
-    x: { label: null, tickFormat: 'd' },
+    x: { label: null, tickFormat: 'd', domain: [years[0], years.at(-1)] },
     y: { label: `Share of ${unit}`, tickFormat: '.0%', domain: [0, 1] },
     color: { domain: ENGINE_SERIES, range: palette(isDark()).engines, legend: true },
     marks: [
@@ -69,6 +73,8 @@ async function main() {
   const showRange = () => { $('engine-from').value = state.from; $('engine-to').value = state.to; };
   measure.value = state.measure;
   $('engine-kind').value = state.kind;
+  $('year-span').value = state.span;
+  $('year-span').addEventListener('change', (e) => { state.span = e.target.value; pushState(); draw(); });
   showRange();
   for (const [id, field] of [['engine-measure', 'measure'], ['engine-kind', 'kind']]) {
     $(id).addEventListener('change', (e) => {

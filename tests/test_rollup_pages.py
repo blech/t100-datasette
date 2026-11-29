@@ -22,8 +22,8 @@ def test_the_airlines_matrix_reads_the_query_that_has_each_member_airline():
 
 
 @pytest.mark.parametrize("path, ids", [
-    ("/airlines/over-time", ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank", "matrix-order"]),
-    ("/aircraft/over-time", ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank"]),
+    ("/airlines/over-time", ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank", "matrix-order", "year-span"]),
+    ("/aircraft/over-time", ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank", "year-span"]),
 ])
 def test_settings_read_as_one_sentence(ds, path, ids):
     html = get(ds, path).text
@@ -157,11 +157,12 @@ def test_chart_pages_offer_a_year_span_and_know_the_full_range(ds, db_path):
     put(db_path, "family_year", [fam(2019, "Boeing 737", 1, "F", 1)])
     put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F",
                                              deps=4, seats=400, passengers=300, freight=0)])
-    for path, select in [("/aircraft/boeing-737", "fam-span"), ("/airports/SFO/LHR", "chart-span"), ("/airlines/delta", "al-span")]:
+    for path in ["/aircraft/boeing-737", "/airports/SFO/LHR", "/airlines/delta"]:
         html = get(ds, path).text
-        assert f'id="{select}"' in html, path
-        assert 'data-min-year="1990"' in html and 'data-max-year="2025"' in html, path
-        assert 'value="flown"' in html and 'value="all"' in html, path
+        assert 'data-span-min="1990"' in html and 'data-span-max="2025"' in html, path
+        select = re.search(r'<select id="year-span"[^>]*>(.*?)</select>', html, re.S)
+        assert select, path
+        assert re.findall(r'<option value="([^"]+)"', select.group(1)) == ["all", "flown"], path  # all years first, the default
 
 
 def test_the_aircraft_table_offers_a_limit_and_an_all_years_choice(ds):
@@ -298,3 +299,19 @@ def test_the_order_menu_does_not_take_over_the_ranked_by_handlers():
     lines = [line.strip() for line in Path("static/charts/rollup.js").read_text().splitlines()]
     at = lines.index("else if (kind === 'citypair') {")
     assert lines[at - 1] == "if (!byYear) bind('matrix-rank', 'rank');"
+
+
+@pytest.mark.parametrize("path", ["/airports/over-time", "/airports/routes", "/airlines/over-time", "/aircraft/over-time",
+                                  "/airlines/delta/routes", "/airlines/delta/aircraft"])
+def test_every_matrix_offers_the_year_span(ds, db_path, path):
+    put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F",
+                                             deps=4, seats=400, passengers=300, freight=0)])
+    html = get(ds, path).text
+    assert 'id="year-span"' in html and 'data-span-min="1990"' in html, path
+
+
+@pytest.mark.parametrize("path", ["/aircraft/makers", "/aircraft/groups"])
+def test_makers_and_engines_offer_the_year_span(ds, path):
+    html = get(ds, path).text
+    sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', html, re.S).group(1)
+    assert re.findall(r'<select id="([^"]+)"', sentence)[-1] == "year-span", path  # the last choice in its sentence

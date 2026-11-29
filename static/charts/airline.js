@@ -5,7 +5,7 @@ import { FLIGHTS, defaultFlights, settle, offeredBy } from '/static/charts/src/f
 import { setMenus, offerOnly } from '/static/common/menus.js';
 import { classifyRoutes, summariseRoutes, formatYearMonth } from '/static/charts/src/airline.js';
 import { pairsGone, flownText, mostText } from '/static/charts/src/gone.js';
-import { parseSpan, yearDomain } from '/static/charts/src/span.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight } from '/static/common/highlight.js';
@@ -40,7 +40,7 @@ let gone = []; // pairs dropped at any point (carrier_routes_gone): dropped, or 
 const unit = (m) => MATRIX_MEASURES[m].toLowerCase();
 const plot = (box, options, popover) => {
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 900, 1100), height: 320, marginLeft: 64,
+    width: chartWidth(box), height: 320, marginLeft: 64,
     style: { background: 'transparent', fontSize: '12px' }, ...options,
   });
   attachHighlight(chart); // does nothing for a chart without a colour legend (airport pairs)
@@ -49,7 +49,7 @@ const plot = (box, options, popover) => {
 const yearPopover = { content: (d) => ({ title: d.period, rows: d.rows }), at: (d) => [d.period, d.top] };
 
 function yearAxis(years) {
-  const shown = yearDomain(years, { span: $('al-span').value, min: Number(document.body.dataset.minYear), max: Number(document.body.dataset.maxYear) });
+  const shown = yearDomain(years, { span: $('year-span').value, ...siteYears(document.body.dataset) });
   const every = shown.length <= 15 ? 1 : 5;
   return { type: 'band', domain: shown.map(String), label: null, tickSize: 0, tickFormat: (d) => (Number(d) % every === 0 ? d : '') };
 }
@@ -192,7 +192,7 @@ async function main() {
     $('al-measure').value = pick('measure', Object.keys(MATRIX_MEASURES), 'passengers');
     $('al-kind').value = pick('flights', FLIGHTS, defaultFlights($('al-measure').value));
     $('al-split').value = pick('split', ['service', 'kind'], 'service');
-    $('al-span').value = parseSpan(qs.get('span'));
+    $('year-span').value = parseSpan(qs.get('span'));
   }
   if (hasChanges) {
     for (const sel of [$('al-a'), $('al-b')]) {
@@ -245,7 +245,7 @@ async function main() {
         drawSize();
       });
     }
-    $('al-span').addEventListener('change', () => { remember('span', $('al-span').value, 'flown'); drawSize(); drawPairs(); });
+    $('year-span').addEventListener('change', () => { remember('span', $('year-span').value, DEFAULT_SPAN); drawSize(); drawPairs(); });
     drawSize();
     document.addEventListener('t100:theme', () => { drawSize(); drawPairs(); });
   }

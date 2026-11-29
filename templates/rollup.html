@@ -25,6 +25,8 @@
       Show <select id="matrix-measure" aria-label="Measure"></select> for
       {{ airport_ranking("matrix", [("all", "all years"), ("latest", latest_year ~ " only")], dir, dir_choices, region, groups=not europe) }}
     </p>
+    {#- its own sentence: the one above is the busiest-airports table's too, from "the top" on #}
+    <p class="chart-sentence">Show {% include "_span_choice.html" %}.</p>
     {% else %}
     <p class="chart-sentence">
       Show <select id="matrix-measure" aria-label="Measure"></select>
@@ -32,7 +34,7 @@
       {% endif %}on <select id="matrix-service" aria-label="Flights"><option value="all">all routes</option><option value="domestic">domestic routes</option><option value="international">international routes</option></select>
       for the top <select id="matrix-n" aria-label="Number of rows"><option>10</option><option>25</option><option selected>50</option></select>
       {{ page.noun }}, ranked by <select id="matrix-rank" aria-label="Year used to rank rows">{% if kind == "toproutes" %}<option value="">all years</option>{% else %}<option value="all">all years</option><option value="latest">{{ latest_year }} only</option>{% endif %}</select>{% if kind == "airlines" %},
-      ordered by <select id="matrix-order" aria-label="Order of the rows"><option value="size">size</option><option value="first">first year flown</option><option value="last">last year flown</option></select>{% endif %}.
+      ordered by <select id="matrix-order" aria-label="Order of the rows"><option value="size">size</option><option value="first">first year flown</option><option value="last">last year flown</option></select>{% endif %}, shown over {% include "_span_choice.html" %}.
     </p>
     {% if kind == "toproutes" %}<p class="chart-sentence">
       Routes between {% if europe %}airports{% else %}<select id="matrix-group" aria-label="Airports or cities"><option value="airport">airports</option><option value="city">cities</option></select>{% endif %},

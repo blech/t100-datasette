@@ -3,12 +3,14 @@
 # loaded they answer 404, so the T-100 site is unchanged. Design: docs/superpowers/specs/2026-11-18-european-airports-design.md;
 # what was decided while building it: docs/superpowers/plans/2026-11-18-european-airports.md.
 import csv
+import re
 import sys
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
 from datasette import hookimpl
 from datasette.utils.asgi import NotFound, Response
+from markupsafe import Markup
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from t100_direction import DIRECTION_CHOICES_AIRPORT, DIRECTION_CHOICES_ROUTE, parse_dir, route_count_word, route_heading  # noqa: E402
@@ -89,7 +91,7 @@ def trail(datasette, *steps):
 async def airport(datasette, code):
     """The airports row of a reporting airport, by its code, or None."""
     row = (await database(datasette).execute(
-        "SELECT icao, code, name, city, country, first_year, last_year FROM airport_info WHERE code = ? AND reporting = 1 AND placeholder = 0", [code])).first()
+        "SELECT icao, code, name, city, country, country_code, first_year, last_year FROM airport_info WHERE code = ? AND reporting = 1 AND placeholder = 0", [code])).first()
     return dict(row) if row else None
 
 
@@ -160,7 +162,7 @@ def europe_view(template, crumb):
             "max_year": last,
             "crumbs": trail(datasette, *steps),
             "foreign": False,
-            "label": " · ".join(p for p in (info["name"], ", ".join(x for x in (info["city"], info["country"]) if x)) if p),
+            "label": airport_label(info),
             "rank_line": "",
             "dir": dir,
             "count_word": "Passengers",
@@ -184,6 +186,18 @@ def europe_view(template, crumb):
         return Response.html(html)
 
     return view
+
+
+def airport_label(info):
+    """An airport's subtitle: its name, then city and country, the country linked to its page in the year the airport's
+    pages open on (the last year most countries have, or the airport's own last one)."""
+    country = info["country"]
+    slug = COUNTRY_SLUG.get(info["country_code"])
+    if country and slug:
+        year = DEFAULT_YEAR if info["first_year"] <= DEFAULT_YEAR <= info["last_year"] else info["last_year"]
+        country = Markup('<a href="{}/countries/{}?year={}">{}</a>').format(BASE, slug, year, country)
+    place = Markup(", ").join(x for x in (info["city"], country) if x)
+    return Markup(" · ").join(p for p in (info["name"], place) if p)
 
 
 def combined(code):
@@ -253,6 +267,40 @@ async def listing(datasette, request, query, sorts, params):
 # the index's choices of how many airports to list
 COUNTS = ("10", "25", "50")
 
+# a list's sort carried as the measure of an airport's over-time page and the over-time matrix, as the US tables carry theirs
+# (static/landing/src/table.js, airportHref and matrixSearch): passengers, the default, and destinations, which neither charts, carry nothing
+SORT_MEASURES = {"flights": "deps", "freight": "freight"}
+LIST_PATH = re.compile(r"^/airports/europe(/countries(/[a-z-]+)?)?/?$")
+
+
+def list_sort(request):
+    """The sort a list was asked for: the last one, as listing has it."""
+    return (request.args.getlist("sort") or [""])[-1]
+
+
+def measure_query(sort, n=None):
+    """The query carrying a list's sort as a measure (and the index's count, unless the default 50) to an over-time page."""
+    q = {"measure": SORT_MEASURES[sort]} if sort in SORT_MEASURES else {}
+    if n in COUNTS and n != "50":
+        q["n"] = n
+    return f"?{urlencode(q)}" if q else ""
+
+
+def list_query(year, sort, sorts):
+    """The query of a link to another list in the same year, keeping the sort if that list ranks by it."""
+    q = {"year": year, **({"sort": sort} if sort in sorts and sort != "passengers" else {})}
+    return f"?{urlencode(q)}"
+
+
+def carry_to_over_time(views, request):
+    """On the European lists, the views line's Over time link with the list's sort as its measure, and the index's count."""
+    if not LIST_PATH.match(request.path):
+        return views
+    n = request.args.get("n") if request.path.rstrip("/") == BASE else None
+    query = measure_query(list_sort(request), n)
+    over_time = f"{BASE}/over-time"
+    return [{**v, "href": v["href"] + query} if v["href"] == over_time else v for v in views]
+
 
 async def index_page(datasette, request):
     """Every reporting airport in a year, busiest first: the way into the European airports' pages; at
@@ -273,7 +321,9 @@ async def index_page(datasette, request):
         "europe_airports.html",
         {**found, "crumbs": site_trail(datasette, ("airports", "/airports"), ("europe", BASE if country else None), *steps),
          "base": BASE, "action": f"{BASE}/countries/{slug}" if country else BASE, "country": country, "pax_floor": PAX_FLOOR,
-         "country_slug": COUNTRY_SLUG, "n": n, "counts": COUNTS},
+         "country_slug": COUNTRY_SLUG, "n": n, "counts": COUNTS, "measure_query": measure_query(found["sort"]),
+         "country_query": list_query(found["year"], found["sort"], INDEX_SORTS),
+         "countries_query": list_query(found["year"], found["sort"], COUNTRY_SORTS)},
         request=request,
     )
     return Response.html(html)
@@ -288,7 +338,8 @@ async def countries_page(datasette, request):
         r.update({"slug": slug, "name": COUNTRIES[slug]["name"] if slug else r["country_code"]})
     html = await datasette.render_template(
         "europe_countries.html",
-        {**found, "crumbs": trail(datasette, ("countries", None)), "base": BASE},
+        {**found, "crumbs": trail(datasette, ("countries", None)), "base": BASE,
+         "country_query": list_query(found["year"], found["sort"], INDEX_SORTS)},
         request=request,
     )
     return Response.html(html)

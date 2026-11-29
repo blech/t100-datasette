@@ -11,6 +11,7 @@ import { airlineLines, passengerBands, OTHER_AIRLINES, airlineColours } from './
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight } from '/static/common/highlight.js';
 import { drawPassengerBands, chartHeight } from '/static/common/bandchart.js';
+import { chartWidth } from '/static/charts/src/span.js';
 
 const $ = (id) => document.getElementById(id);
 const minYear = Number(document.body.dataset.minYear);
@@ -132,7 +133,7 @@ async function showMap() {
 }
 
 const pct = (v) => `${(v * 100).toFixed(1)}%`;
-const width = (box) => Math.min(box.clientWidth || 900, 1100);
+const width = chartWidth;
 
 // the long-haul cut the /aircraft/groups page opens with
 const ENGINE_STATE = { measure: 'deps', kind: 'passenger', from: '3000', to: 'any' };

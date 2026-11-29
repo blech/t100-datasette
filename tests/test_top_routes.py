@@ -73,7 +73,7 @@ def test_the_routes_matrix_page(ds):
     assert "<h1>Routes over time</h1>" in r.text
     assert '<a href="/airports">airports</a>' in r.text and 'aria-current="page">routes<' in r.text
     sentences = re.findall(r'<p class="chart-sentence">(.*?)</p>', r.text, re.S)
-    assert re.findall(r'<select id="([^"]+)"', sentences[0]) == ["matrix-measure", "matrix-service", "matrix-n", "matrix-rank"]
+    assert re.findall(r'<select id="([^"]+)"', sentences[0]) == ["matrix-measure", "matrix-service", "matrix-n", "matrix-rank", "year-span"]
     assert re.findall(r'<select id="([^"]+)"', sentences[1]) == ["matrix-group", "matrix-from", "matrix-to"]
 
 

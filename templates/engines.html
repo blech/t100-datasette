@@ -13,7 +13,7 @@
       on <select id="engine-kind" aria-label="Kind of flight"><option value="passenger">passenger flights</option><option value="freight">freight flights</option><option value="all">all flights</option></select>
       of flights from <select id="engine-from" aria-label="Shortest distance"></select>
       to <select id="engine-to" aria-label="Longest distance"></select> miles,
-      by BTS aircraft group.
+      by BTS aircraft group, over {% include "_span_choice.html" %}.
     </p>
     <div id="engine-chart" aria-live="polite">Loading chart…</div>
     <p class="intro">

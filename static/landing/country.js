@@ -1,7 +1,7 @@
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { setDataLink } from '/static/common/datalink.js';
 import { replaceSearch } from '/static/nav/src/state.js';
-import { lowerFirst, airportHref, loadFactor, groupCities, yearLabel, topBy, SORTS, sortLabels } from './src/table.js';
+import { lowerFirst, airportHref, loadFactor, groupCities, yearLabel, topBy, SORTS, sortLabels, countriesHref } from './src/table.js';
 import { splitSmall, othersLabel } from '/static/common/small.js';
 import { cell, countCell, tonsCell, percentCell, link } from './src/cells.js';
 import { airportTip } from '/static/charts/src/labels.js';
@@ -106,6 +106,13 @@ function pushState() {
   if (year !== maxYear) q.set('year', year);
   if (sort !== 'passengers') q.set('sort', sort);
   history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['year', 'sort'], q.size ? `?${q}` : '')}`);
+  carryBack();
+}
+
+// the link back to the countries table, ranked and in the year (and way) this page is
+function carryBack() {
+  const back = document.getElementById('all-countries');
+  if (back) back.href = countriesHref({ year, dir, sort }, maxYear);
 }
 
 async function load() {
@@ -142,5 +149,6 @@ $('year').addEventListener('change', () => {
 for (const th of document.querySelectorAll('th[data-sort]')) {
   th.querySelector('button').addEventListener('click', () => { sort = th.dataset.sort; pushState(); render(); });
 }
+carryBack();
 load();
 fetchRows(queryUrl('airports')).then((res) => { airportInfo = new Map(res.rows.map((a) => [a.code, a])); render(); }, (err) => console.error(err));

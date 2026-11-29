@@ -2,7 +2,7 @@ import * as Plot from '/static/charts/vendor/plot.js';
 import { useLabelTips, attachLabelTips } from '/static/charts/labeltips.js';
 import { airportTip, groupTip } from '/static/charts/src/labels.js';
 import { setDataLink } from '/static/common/datalink.js';
-import { buildMatrix, buildCityMatrix, shareKey, amountKey, disclosureArrows, ARROW_SLOT, labelMargin, textWidth, pointerReach, placeKey, fullYears, MATRIX_MEASURES as MEASURES, matrixMeasures, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
+import { buildMatrix, buildCityMatrix, shareKey, amountKey, disclosureArrows, ARROW_SLOT, labelMargin, textWidth, pointerReach, placeKey, fullYears, MATRIX_MEASURES as MEASURES, matrixMeasures, axisLabel, measureFormat, codeLabels, CODE_LABELS, CODE_FONT } from '/static/charts/src/matrix.js';
 import { FLIGHTS, defaultFlights, settle } from '/static/charts/src/flights.js';
 import { setMenus } from '/static/common/menus.js';
 import { rollupRows, airlineGroupRows, pickOrder, routeRows, topRouteRows, topMarketRows, marketKey, marketLabel, marketPath, marketPairRows, rowsChoice, bandRange, BAND_FROM, BAND_TO, slugify } from '/static/charts/src/rollup.js';
@@ -15,6 +15,7 @@ import { formatCount } from '/static/common/numbers.js';
 import { replaceSearch } from '/static/nav/src/state.js';
 import { parseDir, setDir } from '/static/common/direction.js';
 import { isEurope, airportsBase, routeHref } from '/static/common/source.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 
 const KINDS = {
   airlines: { query: 'carrier_member_by_year', key: 'group_name', noun: 'airline' }, // a group's member airlines are what it opens into
@@ -62,6 +63,7 @@ const state = {
   // the airports matrix can show cities, and abroad countries; the routes matrix pairs of cities, each a link to its own page
   group: europe ? 'airport' : kind === 'airports' ? pick('group', abroad ? ['airport', 'city', 'country'] : ['airport', 'city'], 'airport') : kind === 'toproutes' ? pick('group', ['airport', 'city'], 'airport') : 'airport',
   open: (params.get('open') || '').split(',').filter(Boolean), // the cities opened to list their airports
+  span: parseSpan(params.get('span')), // all years (the site's), or only those with data
   ...(kind === 'toproutes' ? bandRange(params.get('from') ?? '0', params.get('to') ?? 'any') : {}), // the routes matrix's distances
 };
 state.flights = pick('flights', FLIGHTS, defaultFlights(state.measure));
@@ -71,6 +73,8 @@ const markets = new Map(); // the routes matrix by city: a market pair's key -> 
 const routesQuery = () => (state.group === 'city' ? 'top_markets_by_year' : page.query);
 
 const ROW_PX = 20;
+// the years along the top: every year of the site's unless zoomed to those with data, as strings for the band scale
+const shownYears = (years) => yearDomain(years, { span: state.span, ...siteYears(document.body.dataset) }).map(String);
 const unit = () => MATRIX_MEASURES[state.measure].toLowerCase();
 const fmtPct = (s) => `${(s * 100).toFixed(s < 0.1 ? 1 : 0)}%`;
 const fillField = () => ({ absolute: 'value', year: 'share', busiest: 'peak', row: 'rowPeak' }[state.scale]);
@@ -92,8 +96,9 @@ function pushState() {
   if (grouped() && state.open.length) q.set('open', state.open.join(','));
   if (kind === 'toproutes' && state.from !== '0') q.set('from', state.from);
   if (kind === 'toproutes' && state.to !== 'any') q.set('to', state.to);
+  if (state.span !== DEFAULT_SPAN) q.set('span', state.span);
   const s = q.toString();
-  history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'flights', 'service', 'n', 'rank', 'year', 'scale', 'order', 'group', 'region', 'open', 'from', 'to'], s ? `?${s}` : '')}`);
+  history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'flights', 'service', 'n', 'rank', 'year', 'scale', 'order', 'group', 'region', 'open', 'from', 'to', 'span'], s ? `?${s}` : '')}`);
   carry();
 }
 
@@ -181,7 +186,7 @@ function drawCities(box) {
   if (!res.cells.length) { box.textContent = 'Nothing to chart for this selection.'; return; }
   const city = cityOf();
   const byKey = new Map(res.rows.map((r) => [r.key, r]));
-  const years = res.years.map(String);
+  const years = shownYears(res.years);
   const labelEvery = years.length <= 15 ? 1 : 5;
   const labels = res.rows.map((r) => {
     if (kind === 'airlines') { // a group and a member each show their name from the data, linking to their page; a group's hover lists its airlines
@@ -218,7 +223,7 @@ function drawCities(box) {
     const parts = c.parts && row.codes.length > 1 ? c.parts.slice(0, 5).map(part) : [];
     return { ...c, year: String(c.year), head: aircraft || kind === 'airlines' ? (row.kind === 'airport' ? labelOf(row.name) : labelOf(row.label)) : row.kind === 'airport' ? row.code : row.label, rows: [...cellRows(c), ...parts] };
   });
-  const width = Math.min(box.clientWidth || 900, 1200);
+  const width = chartWidth(box);
   const marginLeft = labelMargin(labels.map((l) => l.text), textWidth(box)) + ARROW_SLOT;
   const chart = Plot.plot({
     width,
@@ -285,11 +290,12 @@ function draw() {
   if (kind === 'citypair') drawRowsChoice(buildMatrix(matrixRows, { ...state, n: Infinity, rankYear: rankYear() }).dests.length);
   const res = buildMatrix(matrixRows, { ...state, rankYear: rankYear() });
   if (!res.cells.length) { box.textContent = 'Nothing to chart for this selection.'; return; }
-  const years = res.years.map(String);
+  const years = shownYears(res.years);
   const labelEvery = years.length <= 15 ? 1 : 5;
   const data = res.cells.map((c) => ({ ...c, year: String(c.year), ...(byYear ? { href: familyHref(c.dest, c.year) } : {}) }));
-  const width = Math.min(box.clientWidth || 900, 1200);
-  const marginLeft = labelMargin(res.dests.map(labelOf), textWidth(box)); // as wide as the longest label, from airport codes to airline names
+  const width = chartWidth(box);
+  const codes = codeLabels(kind); // airport codes or pairs of them, in B612 Mono
+  const marginLeft = labelMargin(res.dests.map(labelOf), codes ? textWidth(box, CODE_FONT) : textWidth(box)); // as wide as the longest label, from airport codes to airline names
   const chart = Plot.plot({
     width,
     height: res.dests.length * ROW_PX + 90,
@@ -305,7 +311,7 @@ function draw() {
     marks: [
       Plot.cell(data, { x: 'year', y: 'dest', fill: fillField(), href: 'href' }),
       Plot.cell(data, Plot.pointer({ x: 'year', y: 'dest', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, maxRadius: pointerReach({ width, marginLeft, years: years.length, rowPx: ROW_PX }) })),
-      Plot.text(res.dests.map((d) => ({ dest: d, label: labelOf(d), href: familyHref(d, byYear ? rankYear() : null), title: titleOf(d) })), { y: 'dest', text: 'label', title: 'title', href: 'href', frameAnchor: 'left', textAnchor: 'end', dx: -8, fill: 'currentColor' }),
+      Plot.text(res.dests.map((d) => ({ dest: d, label: labelOf(d), href: familyHref(d, byYear ? rankYear() : null), title: titleOf(d) })), { y: 'dest', text: 'label', title: 'title', href: 'href', frameAnchor: 'left', textAnchor: 'end', dx: -8, fill: 'currentColor', ...(codes ? { className: CODE_LABELS } : {}) }),
     ],
   });
   placeKey($('matrix-key'), chart);
@@ -325,6 +331,8 @@ function fillControls() {
   if ($('matrix-n') && kind !== 'citypair') $('matrix-n').value = String(state.n); // a city pair's is redrawn with the chart (drawRowsChoice)
   if (!byYear) $('matrix-rank').value = state.rank;
   if ($('matrix-order')) $('matrix-order').value = state.order;
+  $('year-span').value = state.span;
+  $('year-span').addEventListener('change', (e) => { state.span = e.target.value; pushState(); draw(); });
   for (const radio of document.querySelectorAll('input[name="scale"]')) {
     radio.checked = radio.value === state.scale;
     radio.addEventListener('change', () => { state.scale = radio.value; pushState(); draw(); });

@@ -75,6 +75,33 @@ def test_the_overrides_merge_rhodes_and_santorini_and_name_paris():
     assert paris[0] == "PAR" and paris[1].startswith("Paris")
 
 
+def test_an_override_claims_its_iata_code_from_the_airport_openflights_gives_it_to():
+    known = {"LEDS": ("CDT", "Castellón-Costa Azahar Airport", "Castellón de la Plana", "Spain", 40.2, 0.07),
+             "EGSS": ("STN", "London Stansted Airport", "London", "United Kingdom", 51.9, 0.24)}
+    extra = {"LECH": ("CDT", "Castellón–Costa Azahar Airport", "Castellón de la Plana", "Spain", 40.2, 0.07)}
+    placed = b.place_airports(["EGSS", "LECH", "LEDS"], known, extra)
+    assert placed["LECH"] == extra["LECH"]
+    assert placed["LEDS"][0] is None  # it gives the code up, so it shows as its ICAO code
+    assert placed["EGSS"] == known["EGSS"]
+
+
+def test_an_override_fills_in_only_what_it_gives():
+    known = {"EDDB": ("SXF", "Berlin-Schönefeld Airport", "Berlin", "Germany", 52.38, 13.52)}
+    extra = {"EDDB": ("BER", "Berlin Brandenburg Airport", None, None, None, None)}
+    assert b.place_airports(["EDDB"], known, extra)["EDDB"] == ("BER", "Berlin Brandenburg Airport", "Berlin", "Germany", 52.38, 13.52)
+
+
+def test_two_overrides_claiming_one_iata_code_stop_the_build():
+    extra = {"AAAA": ("XXX", None, None, None, None, None), "BBBB": ("XXX", None, None, None, None, None)}
+    with pytest.raises(ValueError, match="XXX"):
+        b.place_airports(["AAAA", "BBBB"], {}, extra)
+
+
+def test_castellon_is_placed_under_its_own_code():
+    lech = b.read_airport_overrides(ROOT / "data" / "avia_airport_overrides.csv")["LECH"]
+    assert lech[0] == "CDT" and lech[4] is not None and lech[5] is not None
+
+
 def test_atatürk_adds_to_istanbul_airport():
     assert b.ALIASES["LTBA"] == "LTFM" and b.SUMMED == {"LTBA"}
 
@@ -672,3 +699,64 @@ def test_the_site_search_works_with_a_european_database_from_before_its_index(bo
 
 def test_the_site_search_finds_nothing_for_nothing(both):
     assert site_search(both) == [] and site_search(both, "") == []
+
+
+@pytest.mark.parametrize("path", ["", "/destinations", "/changes", "/distances"])
+def test_a_european_airports_country_links_to_the_countrys_page(both, path):
+    # LHR reports 2019-2020, so the page opens on its last year, not 2024
+    subtitle = re.search(r'<p class="intro" id="subtitle">(.*?)</p>', get(both, f"/airports/europe/LHR{path}").text).group(1)
+    assert subtitle == ('London Heathrow Airport · London, '
+                        '<a href="/airports/europe/countries/united-kingdom?year=2020">United Kingdom</a>')
+
+
+@pytest.mark.parametrize("sort, query", [("freight", "?measure=freight"), ("flights", "?measure=deps"), ("destinations", ""), ("passengers", "")])
+def test_an_airports_link_carries_the_sort_as_its_measure_as_the_us_tables_do(both, sort, query):
+    for path in ("/airports/europe?year=2019", "/airports/europe/countries/united-kingdom?year=2019"):
+        assert f'href="/airports/europe/LHR{query}"' in get(both, f"{path}&sort={sort}").text, path
+
+
+def test_a_country_link_carries_the_sort_where_the_country_page_has_it(both):
+    countries = lambda sort: get(both, f"/airports/europe/countries?year=2019&sort={sort}").text
+    assert 'href="/airports/europe/countries/united-kingdom?year=2019&amp;sort=freight"' in countries("freight")
+    assert 'href="/airports/europe/countries/united-kingdom?year=2019"' in countries("airports")  # a country's page ranks no airports
+    index = get(both, "/airports/europe?year=2019&sort=destinations").text
+    assert 'href="/airports/europe/countries/united-kingdom?year=2019&amp;sort=destinations"' in index
+    back = get(both, "/airports/europe/countries/united-kingdom?year=2019&sort=flights").text
+    assert 'href="/airports/europe/countries?year=2019&amp;sort=flights"' in back
+    back = get(both, "/airports/europe/countries/united-kingdom?year=2019&sort=destinations").text
+    assert 'href="/airports/europe/countries?year=2019"' in back  # the countries list ranks no destinations
+
+
+def test_the_over_time_view_carries_the_lists_measure_and_count(both):
+    over_time = lambda path: re.search(r'<a href="(/airports/europe/over-time[^"]*)"', get(both, path).text).group(1)
+    assert over_time("/airports/europe?year=2019&sort=freight&n=10") == "/airports/europe/over-time?measure=freight&amp;n=10"
+    assert over_time("/airports/europe/countries?year=2019&sort=flights") == "/airports/europe/over-time?measure=deps"
+    assert over_time("/airports/europe?year=2019&sort=destinations") == "/airports/europe/over-time"
+    assert over_time("/airports/europe/routes?measure=freight") == "/airports/europe/over-time"  # only the lists carry it
+
+
+def test_every_page_carries_the_site_year_range(both):
+    # the charts' "all years" runs over datasette.yml's min_year..max_year on every page, the European ones too
+    for path in ("/", "/airports/over-time", "/aircraft/makers", "/airports/europe/over-time", "/airports/europe/LHR/JFK"):
+        assert 'data-span-min="1990" data-span-max="2025"' in get(both, path).text, path
+
+
+def test_a_european_route_spans_the_site_years(both):
+    # LHR-JFK is flown in 2019 and 2020: its year links keep to those, but "all years" runs over the site's range
+    html = get(both, "/airports/europe/LHR/JFK").text
+    assert 'data-span-min="1990" data-span-max="2025"' in html
+    assert 'data-min-year="2019"' in html and 'data-max-year="2020"' in html
+    assert 'id="year-span"' in html
+
+
+def test_the_european_matrices_offer_the_year_span(both):
+    for path in ("/airports/europe/over-time", "/airports/europe/routes"):
+        assert 'id="year-span"' in get(both, path).text, path
+
+
+def test_a_european_airports_destinations_offer_the_year_span(both):
+    assert 'id="year-span"' in get(both, "/airports/europe/LHR/destinations").text
+
+
+def test_a_european_airports_charts_offer_the_year_span(both):
+    assert 'id="year-span"' in get(both, "/airports/europe/LHR").text

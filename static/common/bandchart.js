@@ -4,10 +4,11 @@ import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight } from '/static/common/highlight.js';
 import { OTHER_AIRLINES } from '/static/home/src/airlines.js';
 import { ALL_AIRLINES, bandKey, stackTotals } from '/static/common/bands.js';
+import { chartWidth } from '/static/charts/src/span.js';
 
 // charts leave room on screen for the next section to show
 export const chartHeight = () => Math.round(Math.min(380, window.innerHeight * 0.66));
-const width = (box) => Math.min(box.clientWidth || 900, 1100);
+const width = chartWidth;
 
 const plotFrame = (box, height, { minYear, maxYear }) => ({
   width: width(box),

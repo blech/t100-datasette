@@ -50,7 +50,7 @@
           {%- for r in rows %}
           <tr>
             <td class="num rank">{{ loop.index }}</td>
-            <td class="left">{% if r.slug %}<a href="{{ base }}/countries/{{ r.slug }}?year={{ year }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
+            <td class="left">{% if r.slug %}<a href="{{ base }}/countries/{{ r.slug }}{{ country_query }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
             <td class="num" title="{{ '{:,}'.format(r.passengers) if r.passengers is not none else '' }} passengers">{{ r.passengers_text }}</td>
             <td class="num"{% if r.flights is not none %} title="{{ '{:,}'.format(r.flights) }} flights"{% endif %}>{{ r.flights_text }}</td>
             <td class="num">{{ r.airports }}</td>

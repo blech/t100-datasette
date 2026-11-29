@@ -496,3 +496,10 @@ test('keyTicks spaces the colour key\'s labels so their text never overlaps on i
   assert.ok(keyTicks(10, String).length >= 3); // small amounts still get several
   assert.deepEqual(keyTicks(0, String), []);
 });
+
+import { codeLabels } from '../src/matrix.js';
+
+test('codeLabels: the flat matrices whose rows are airport codes or pairs of them', () => {
+  for (const kind of ['airports', 'toproutes', 'routes', 'citypair', 'destinations']) assert.equal(codeLabels(kind), true, kind);
+  for (const kind of ['airlines', 'aircraft', 'fleet']) assert.equal(codeLabels(kind), false, kind);
+});

@@ -213,3 +213,10 @@ def test_the_distances_pages_small_print_is_the_same_in_every_year(ds, db_path):
         html = get(ds, path).text
         assert "Pairs whose BTS distance disagrees with the airports' coordinates, or that have no distance, are left out." in html, path
         assert "any segment beyond the scale counts in the last bar" in html, path
+
+
+def test_an_airport_offers_the_year_span_for_its_charts_only(ds, db_path):
+    years(db_path)
+    over_time = get(ds, "/airports/SFO").text
+    assert 'id="year-span"' in over_time and 'data-span-min="1990" data-span-max="2025"' in over_time
+    assert 'id="year-span"' not in get(ds, "/airports/SFO/changes").text  # it compares two years: no year axis
