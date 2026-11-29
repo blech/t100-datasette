@@ -10,6 +10,8 @@ import { airportTip } from '/static/charts/src/labels.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight } from '/static/common/highlight.js';
+import { linkLegend } from '/static/common/legendlinks.js';
+import { carriedSearch } from '/static/charts/src/aircraft.js';
 import { palette, seriesColours, isDark } from '/static/common/palette.js';
 import { formatCount, exactCount, millionsAxis } from '/static/common/numbers.js';
 import { replaceSearch } from '/static/nav/src/state.js';
@@ -101,18 +103,9 @@ function drawSize() {
   }, yearPopover);
   // each named airline in the legend opens its page, showing the same measure for the same flights
   if (split !== 'airline') return;
-  const idOf = new Map([...res.links].map(([name, id]) => [nameOf.get(name), id]));
-  const q = new URLSearchParams();
-  if (measure !== 'passengers') q.set('measure', measure);
-  if (flights !== defaultFlights(measure)) q.set('flights', flights);
-  const search = q.size ? `?${q}` : '';
-  for (const sw of chart.querySelectorAll('[class*="-swatch"]:not([class*="-swatches"])')) {
-    const id = idOf.get(sw.textContent.trim());
-    const text = [...sw.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-    if (!id || !text) continue;
-    const a = Object.assign(document.createElement('a'), { href: `/airlines/${id}${search}`, textContent: text.textContent });
-    text.replaceWith(a);
-  }
+  // res.links is keyed by the names the legend shows (the queries' stored names)
+  const search = carriedSearch({ measure, flights, service: 'all' });
+  linkLegend(chart, (name) => res.links.has(name) && `/airlines/${res.links.get(name)}${search}`);
 }
 
 function drawPlaces() {

@@ -5,6 +5,8 @@ import { FLIGHTS, defaultFlights, settle, offeredBy } from '/static/charts/src/f
 import { setMenus, offerOnly } from '/static/common/menus.js';
 import { classifyRoutes, summariseRoutes, formatYearMonth, sizePoints } from '/static/charts/src/airline.js';
 import { groupMembers } from '/static/charts/src/mergers.js';
+import { carriedSearch } from '/static/charts/src/aircraft.js';
+import { linkLegend } from '/static/common/legendlinks.js';
 import { pairsGone, flownText, mostText } from '/static/charts/src/gone.js';
 import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
@@ -33,6 +35,7 @@ const minDefault = () => [...$('al-min').options].find((o) => o.defaultSelected)
 const word = each ? 'departures' : 'flights';
 // the size chart's splits: a merged group's (or one airline's under several ids) can also split by its airlines
 const SPLITS = isGroup ? ['service', 'kind', 'airline'] : ['service', 'kind'];
+const SPLIT_DEFAULT = isGroup ? 'airline' : 'service'; // a group opens on its airlines
 
 let detail = []; // carrier_group_detail's rows, or a group's carrier_member_by_year rows, which carry each airline too
 let members = null; // a group's airlines in the mergers chart's order, names and colours (groupMembers)
@@ -48,6 +51,7 @@ const plot = (box, options, popover) => {
   });
   attachHighlight(chart); // does nothing for a chart without a colour legend (airport pairs)
   box.replaceChildren(...(popover ? attachPopover(chart, popover) : [chart]));
+  return chart;
 };
 const yearPopover = { content: (d) => ({ title: d.period, rows: d.rows }), at: (d) => [d.period, d.top] };
 
@@ -72,7 +76,7 @@ function drawSize() {
   const series = byAirline ? members.series : split === 'kind' ? ['passenger', 'freight'] : ['domestic', 'international'];
   const range = byAirline ? members.series.map((s) => members.colours.get(s))
     : split === 'kind' ? [p.kind.passenger, p.kind.freight] : [p.service.domestic, p.service.international];
-  plot(box, {
+  const chart = plot(box, {
     x: yearAxis(years), y: { ...millionsAxis(stackMax(data, 'year'), axisLabel(measure, MATRIX_MEASURES[measure])), grid: true, tickSize: 0 },
     color: { domain: series, range, legend: true },
     marks: [
@@ -81,6 +85,11 @@ function drawSize() {
       Plot.ruleX(periodRows(data, { key: (d) => d.year, order: series, format: measureFormat(measure, formatCount) }), Plot.pointerX({ x: 'period', strokeOpacity: 0 })),
     ],
   }, yearPopover);
+  // each airline in the legend opens its page, showing the same measure for the same flights, as the airport page's legend does
+  if (!byAirline) return;
+  const idOf = new Map([...members.seriesOf].map(([id, name]) => [name, id]));
+  const search = carriedSearch({ measure, flights: kind, service: 'all' });
+  linkLegend(chart, (name) => idOf.has(name) && `/airlines/${idOf.get(name)}${search}`);
 }
 
 async function drawPairs() {
@@ -191,7 +200,7 @@ async function main() {
     const pick = (key, allowed, fallback) => (allowed.includes(qs.get(key)) ? qs.get(key) : fallback);
     $('al-measure').value = pick('measure', Object.keys(MATRIX_MEASURES), 'passengers');
     $('al-kind').value = pick('flights', FLIGHTS, defaultFlights($('al-measure').value));
-    $('al-split').value = pick('split', SPLITS, 'service');
+    $('al-split').value = pick('split', SPLITS, SPLIT_DEFAULT);
     $('year-span').value = parseSpan(qs.get('span'));
   }
   if (hasChanges) {
@@ -233,17 +242,17 @@ async function main() {
     const keep = () => {
       remember('measure', menus.measure.value, 'passengers');
       remember('flights', menus.flights.value, defaultFlights(menus.measure.value));
-      remember('split', menus.split.value, 'service');
+      remember('split', menus.split.value, SPLIT_DEFAULT);
     };
     const asked = settings();
     const offered = offeredBy(detail, { measures: Object.keys(MATRIX_MEASURES), splits: SPLITS });
     offerOnly(menus, offered);
-    let current = settle(asked, null, { offered });
+    let current = settle(asked, null, { offered, splitDefault: SPLIT_DEFAULT });
     setMenus(menus, current);
     if (Object.keys(asked).some((k) => asked[k] !== current[k])) keep();
     for (const [key, select] of Object.entries(menus)) {
       select.addEventListener('change', () => {
-        current = settle(current, settings(), { offered });
+        current = settle(current, settings(), { offered, splitDefault: SPLIT_DEFAULT });
         setMenus(menus, current, key);
         keep();
         drawSize();

@@ -116,6 +116,10 @@ def test_a_merged_group_lists_its_members_and_each_member_has_a_page_of_its_own(
     put(db_path, "carrier_group_year", [year("19790", 50, 2019), year("19386", 20, 2008)])
     group = get(ds, "/airlines/delta").text
     assert 'data-members="2"' in group and 'href="/airlines/19790"' in group and 'href="/airlines/19386"' in group
+    # the members are a sentence in the intro, each linked and with its years, not a section of their own
+    intro = re.search(r'<p class="intro">(.*?)</p>', group, re.S).group(1)
+    assert re.search(r'Counts together <a href="/airlines/19790"[^>]*>Delta Air Lines Inc\.</a> \(2019\) and <a href="/airlines/19386"[^>]*>Northwest Airlines Inc\.</a> \(2008\)\.', " ".join(intro.split())), intro
+    assert "Counted together" not in group
     assert 'id="th-airline"' in get(ds, "/airlines/delta/changes").text  # a merged group's changes say which member flew each route
     member = get(ds, "/airlines/19386")
     assert member.status_code == 200 and "Northwest Airlines Inc." in member.text and 'href="/airlines/delta"' in member.text
