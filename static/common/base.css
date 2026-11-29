@@ -47,6 +47,11 @@ body {
 a {
   color: var(--fg);
 }
+/* a Plot chart with a legend comes wrapped in a figure: without the browser's 40px each side, it lines up with (and is as wide as)
+   a chart without one */
+figure[class^="plot-"] {
+  margin: 0;
+}
 
 /* one title scale for every page, the maps' title included */
 h1,
