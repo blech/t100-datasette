@@ -127,3 +127,16 @@ def test_a_market_with_two_or_more_airports_is_indexed_as_a_city_but_a_one_airpo
     assert city["hint"] == "SEA, BFI · 2019–2019"  # its busiest airport first
     assert {"seattle", "wa", "sea", "bfi"} <= set(city["terms"].split())
     assert ("city", "/airports/cities/30000") not in rows  # Boise is just BOI
+
+
+def test_an_airline_is_still_found_by_the_name_bts_lists_it_under(db_path):
+    put(db_path, "carriers", [dict(airline_id="21618", unique_carrier_name="Southern Airways Express dba Mokulele Airlines"),
+                              dict(airline_id="19386", unique_carrier_name="Hyannis Air Service, Inc. dba Cape Air")])
+    put(db_path, "carrier_group", [dict(airline_id="21618", group_id="21618", group_name="Southern Airways", airline_name="Southern Airways"),
+                                   dict(airline_id="19386", group_id="capeair", group_name="Cape Air", airline_name="Cape Air")])
+    for airline, group, name in [("21618", "21618", "Southern Airways"), ("19386", "capeair", "Cape Air")]:
+        put(db_path, "carrier_group_year", [dict(year=2019, airline_id=airline, group_id=group, group_name=name, domestic=1,
+                                                 service_class="F", deps=4, seats=400, passengers=300, freight=0)])
+    rows = index(db_path)
+    assert "mokulele" in rows[("airline", "/airlines/21618")]["terms"].split()
+    assert {"hyannis", "cape"} <= set(rows[("airline", "/airlines/capeair")]["terms"].split())

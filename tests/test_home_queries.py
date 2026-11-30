@@ -67,3 +67,17 @@ def test_top_carrier_history_follows_one_years_top_four_through_every_year(ds, d
     # passenger counts, and each year's whole market, for the absolute chart
     assert (rows[0]["passengers"], rows[0]["total"]) == (20, 100) and (rows[1]["passengers"], rows[1]["total"]) == (40, 95)
 
+
+
+DELTA = dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines", airline_brand="Delta")
+
+
+def test_the_home_queries_return_the_stored_brand_beside_the_name(ds, db_path):
+    put(db_path, "carrier_group_year", [carrier(2025, "19790", 40), carrier(2025, "7", 10)])
+    put(db_path, "carrier_group", [DELTA])
+    for query in ("top_carriers", "top_carrier_history"):
+        rows = get_json(ds, f"/t100/{query}.json?_shape=objects&year=2025")["rows"]
+        delta = next(r for r in rows if r["airline_id"] == "19790")
+        other = next(r for r in rows if r["airline_id"] == "7")
+        assert (delta["airline_name"], delta["airline_brand"]) == ("Delta Air Lines", "Delta"), query
+        assert other["airline_brand"] == "7", query   # no carrier_group row: the id stands in, as the name does

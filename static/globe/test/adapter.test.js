@@ -76,6 +76,20 @@ test('place falls back to city and country when the query gives none', () => {
   assert.equal(m.get('ZZZ').place, 'Zed, Zedland');
 });
 
+test('an airport the query lists without coordinates is left out, so its routes are skipped rather than drawn to 0,0', () => {
+  const m = indexAirports([
+    { code: 'STN', name: 'Stansted', city: 'London', country: 'United Kingdom', latitude: 51.9, longitude: 0.24, is_us: 0 },
+    { code: 'LECH', name: null, city: null, country: null, latitude: null, longitude: null, is_us: 0 },
+    { code: 'NUL', name: 'Null Island', city: null, country: null, latitude: 0, longitude: 0, is_us: 0 },
+  ]);
+  assert.equal(m.has('LECH'), false);
+  assert.equal(m.has('NUL'), true); // a real zero is a coordinate
+  const { routes, skipped } = placeRoutes([{ dest: 'LECH', year: 2025 }, { dest: 'NUL', year: 2025 }], 'STN', m);
+  assert.deepEqual(routes.map((r) => r.dest), ['NUL']);
+  assert.deepEqual(skipped, ['LECH']);
+  assert.equal(originProblem([{ dest: 'STN' }], m, 'LECH'), 'no-coordinates');
+});
+
 test('routes name their destination by place', () => {
   const { routes } = placeRoutes([{ dest: 'LHR', year: 2019 }], 'ATL', airports);
   assert.equal(routes[0].destCity, 'London, United Kingdom');

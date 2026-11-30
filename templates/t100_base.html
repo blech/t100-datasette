@@ -7,7 +7,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{% block title %}{% endblock %} · US Flight Segment Data · T100</title>
+  <title>{% block title %}{% endblock %} · {% if europe or base == '/airports/europe' %}European airports{% else %}US Flight Segment Data{% endif %} · T100</title>
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/common/fonts.css">
 {%- block styles %}{% endblock %}
@@ -19,7 +19,7 @@
 {{ modulepreload("/static/search/main.js") }}
 {%- block head %}{% endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body{% if nav_years %} data-span-min="{{ nav_years[0] }}" data-span-max="{{ nav_years[1] }}"{% endif %}{% block body_attrs %}{% endblock %}>
 {%- block body %}
   <main>
     {% include "_nav.html" %}

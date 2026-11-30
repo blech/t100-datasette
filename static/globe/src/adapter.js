@@ -1,10 +1,14 @@
+// airports by code, those without coordinates left out (the European airports query lists every airport, for its names and
+// pages), so a route to one is skipped, as on the T-100 maps, whose query leaves them out, rather than drawn to 0,0
 export function indexAirports(rows) {
   const m = new Map();
   for (const r of rows) {
+    if (r.latitude == null || r.longitude == null) continue;
     m.set(r.code, {
       code: r.code, name: r.name, city: r.city, country: r.country,
       place: r.place || [r.city, r.country].filter(Boolean).join(', '),
       lat: r.latitude, lon: r.longitude, isUs: Boolean(r.is_us),
+      ...(r.page !== undefined ? { page: r.page } : {}), // on a European page: where the airport's own pages are (common/source.js)
     });
   }
   return m;

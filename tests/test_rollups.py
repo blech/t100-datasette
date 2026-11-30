@@ -1,7 +1,9 @@
 import sqlite3
 
+import pytest
+
 from build_database import rebuild_derived_tables, rebuild_aircraft_family, rebuild_aircraft_type_labels, rebuild_carrier_groups, rebuild_type_year
-from tests.helpers import add_segments
+from tests.helpers import add_coordinates, add_segments
 from tests.test_routes_by_year import seg
 
 
@@ -171,35 +173,43 @@ def test_family_detail_year_totals_match_family_year(db_path):
     assert query(db_path, "SELECT SUM(deps), SUM(freight) FROM family_detail_year") == query(db_path, "SELECT SUM(deps), SUM(freight) FROM family_year")
 
 
-def groups(db_path):
+def no_names(tmp_path):
+    """A names file with no rows, so a test sees BTS names (the shipped data/carrier_names.csv is real, curated data)."""
+    empty = tmp_path / "names.csv"
+    empty.write_text("airline_id,name,brand,source,note\n")
+    return lambda conn: rebuild_carrier_groups(conn, names_path=empty)
+
+
+def groups(db_path, rebuild=rebuild_carrier_groups):
     add_carriers(db_path, ("19790", "A1", "Delta Air Lines Inc."), ("19386", "B1", "Northwest Airlines Inc."), ("19386", "B2", "Northwest Airlines Inc."), ("20304", "C1", "SkyWest Airlines Inc."))
-    return {r[0]: r[1:] for r in query(db_path, "SELECT airline_id, group_id, group_name FROM carrier_group", rebuild_carrier_groups)}
+    return {r[0]: r[1:] for r in query(db_path, "SELECT airline_id, group_id, group_name FROM carrier_group", rebuild)}
 
 
-def test_a_merged_carrier_maps_to_the_surviving_parent(db_path):
-    got = groups(db_path)
-    assert got["19386"] == got["19790"] == ("delta", "Delta (incl. Northwest)")
+def test_a_merged_carrier_maps_to_the_surviving_parent(db_path, tmp_path):
+    got = groups(db_path, no_names(tmp_path))
+    assert got["19386"] == got["19790"] == ("delta", "Delta")
 
 
-def test_each_airline_keeps_its_own_name_inside_its_group(db_path):
+def test_each_airline_keeps_its_own_name_inside_its_group(db_path, tmp_path):
     add_carriers(db_path, ("19790", "A1", "Delta Air Lines Inc."), ("19386", "B1", "Northwest Airlines Inc."))
-    names = dict(query(db_path, "SELECT airline_id, airline_name FROM carrier_group", rebuild_carrier_groups))
+    names = dict(query(db_path, "SELECT airline_id, airline_name FROM carrier_group", no_names(tmp_path)))
     assert names == {"19790": "Delta Air Lines Inc.", "19386": "Northwest Airlines Inc."}
 
 
-def test_an_unmerged_carrier_is_its_own_group_under_its_own_name(db_path):
-    assert groups(db_path)["20304"] == ("20304", "SkyWest Airlines Inc.")
+def test_an_unmerged_carrier_is_its_own_group_under_its_own_name(db_path, tmp_path):
+    assert groups(db_path, no_names(tmp_path))["20304"] == ("20304", "SkyWest Airlines Inc.")
 
 
 def test_carrier_group_year_adds_up_across_entities_and_ignores_duplicate_lookup_rows(db_path):
     add_carriers(db_path, ("19790", "A1", "Delta Air Lines Inc."), ("19386", "B1", "Northwest Airlines Inc."), ("19386", "B1", "Northwest Airlines Inc."))
     add_segments(db_path, "t100_domestic", [flight(carrier_entity="A1", **{"class": "F"}, deps=10, pax=100), flight(carrier_entity="B1", **{"class": "F"}, deps=4, pax=40)])
-    assert query(db_path, "SELECT group_id, group_name, SUM(deps), SUM(passengers) FROM carrier_group_year GROUP BY group_id") == [("delta", "Delta (incl. Northwest)", 14, 140)]
+    assert query(db_path, "SELECT group_id, group_name, SUM(deps), SUM(passengers) FROM carrier_group_year GROUP BY group_id") == [("delta", "Delta", 14, 140)]
     assert query(db_path, "SELECT airline_id, deps FROM carrier_group_year ORDER BY airline_id") == [("19386", 4), ("19790", 10)]  # the members stay apart in the table
 
 
 def test_distance_bands_use_lower_bounds(db_path):
     add_segments(db_path, "t100_domestic", [flight(distance=d, aircraft_group="6", **{"class": "F"}, deps=1) for d in (499, 500, 2999, 3000, 4999, 5000)])
+    add_coordinates(db_path, ["ATL", "LAX"])
     rows = query(db_path, "SELECT distance_band, deps FROM aircraft_group_band_year WHERE aircraft_group='6' ORDER BY distance_band")
     assert rows == [(0, 1), (500, 1), (1500, 1), (3000, 2), (5000, 1)]
 
@@ -208,6 +218,7 @@ def test_rebuilding_twice_gives_the_same_tables(db_path):
     add_types(db_path, *TYPES)
     add_carriers(db_path, ("19790", "A1", "Delta Air Lines Inc."))
     add_segments(db_path, "t100_domestic", [flight(aircraft_type="614", carrier_entity="A1", distance=1000, aircraft_group="6", **{"class": "F"})])
+    add_coordinates(db_path, ["ATL", "LAX"])
     conn = sqlite3.connect(db_path)
     first = rebuild_derived_tables(conn)
     second = rebuild_derived_tables(conn)
@@ -244,7 +255,7 @@ def test_an_older_shape_of_a_derived_table_is_dropped_and_rebuilt(db_path):
 def test_a_numeric_group_id_is_refused_because_it_would_collide_with_airline_page_urls(db_path, tmp_path):
     import pytest
     rules = tmp_path / "groups.csv"
-    rules.write_text("airline_id,group_id,group_name,note\n19790,19999,Delta,\n")
+    rules.write_text("airline_id,group_id,group_name,includes,note\n19790,19999,Delta,,\n")
     conn = sqlite3.connect(db_path)
     with pytest.raises(ValueError, match="19999"):
         rebuild_carrier_groups(conn, rules)
@@ -363,7 +374,7 @@ def test_airport_carrier_dir_year_counts_passengers_leaving_and_arriving(db_path
 def test_airport_carrier_dir_year_merges_airlines_into_their_group(db_path):
     add_carriers(db_path, ("19393", "W1", "Southwest Airlines Co."), ("20437", "T1", "AirTran Airways Corporation"))
     add_segments(db_path, "t100_domestic", [flight("BWI", "MCO", carrier_entity="W1", **{"class": "F"}, pax=700), flight("BWI", "ATL", carrier_entity="T1", **{"class": "F"}, pax=100)])
-    assert query(db_path, "SELECT group_id, group_name, passengers_out FROM airport_carrier_dir_year WHERE airport = 'BWI'") == [("southwest", "Southwest (incl. AirTran)", 800)]
+    assert query(db_path, "SELECT group_id, group_name, passengers_out FROM airport_carrier_dir_year WHERE airport = 'BWI'") == [("southwest", "Southwest", 800)]
 
 
 def test_airport_carrier_dir_year_keeps_domestic_and_international_apart(db_path):
@@ -394,3 +405,83 @@ def test_an_aircraft_carrier_year_from_before_member_airlines_is_recreated_with_
     conn.execute("CREATE TABLE aircraft_carrier_year (aircraft TEXT, year INTEGER, group_id TEXT, group_name TEXT)")
     create_schema(conn)
     assert "airline_id" in [r[1] for r in conn.execute("PRAGMA table_info(aircraft_carrier_year)")]
+
+
+def test_the_shipped_groups_file_joins_the_two_expressjet_airlines():
+    import csv
+    from pathlib import Path
+    rows = list(csv.DictReader(open(Path(__file__).resolve().parent.parent / "data" / "carrier_groups.csv", newline="")))
+    by_airline = {r["airline_id"]: r["group_id"] for r in rows}
+    assert by_airline["20374"] == by_airline["20366"] == "expressjet"
+    assert not any(r["group_id"].isdigit() for r in rows)
+
+
+def names_rebuild(tmp_path, names_csv, groups_csv=None, kind_column=False):
+    names = tmp_path / "names.csv"
+    names.write_text("airline_id,name,brand,source,note\n" + names_csv)
+    rules = tmp_path / "groups.csv"
+    rules.write_text(("airline_id,group_id,group_name,includes,kind,note\n" if kind_column else "airline_id,group_id,group_name,includes,note\n") + (groups_csv or ""), encoding="utf-8")
+    return lambda conn: rebuild_carrier_groups(conn, rules, names)
+
+
+NAME_COLUMNS = "SELECT airline_id, group_id, group_name, airline_name, airline_brand, group_includes FROM carrier_group ORDER BY airline_id"
+
+
+def test_an_airlines_name_comes_from_the_names_file(db_path, tmp_path):
+    add_carriers(db_path, ("1", "e1", "Hyannis Air Service, Inc. dba Cape Air"))
+    rows = query(db_path, NAME_COLUMNS, names_rebuild(tmp_path, "1,Cape Air,,curated,\n"))
+    assert rows == [("1", "1", "Cape Air", "Cape Air", "Cape Air", "")]
+
+
+def test_a_brand_in_the_names_file_is_kept(db_path, tmp_path):
+    add_carriers(db_path, ("2", "e2", "Delta Air Lines Inc."))
+    rows = query(db_path, NAME_COLUMNS, names_rebuild(tmp_path, '2,Delta Air Lines,Delta,curated,\n'))
+    assert rows[0][3:5] == ("Delta Air Lines", "Delta")
+
+
+def test_an_airline_missing_from_the_names_file_keeps_its_bts_name(db_path, tmp_path):
+    add_carriers(db_path, ("3", "e3", "Zed Air Ltd."), ("4", "e4", "Blank Air"))
+    rows = query(db_path, NAME_COLUMNS, names_rebuild(tmp_path, "4,,,generated,\n"))
+    assert [(r[0], r[2], r[3], r[4]) for r in rows] == [("3", "Zed Air Ltd.", "Zed Air Ltd.", "Zed Air Ltd."), ("4", "Blank Air", "Blank Air", "Blank Air")]
+
+
+def test_names_with_commas_quotes_and_accents_survive(db_path, tmp_path):
+    add_carriers(db_path, ("5", "e5", "Mex Air"))
+    rows = query(db_path, NAME_COLUMNS, names_rebuild(tmp_path, '5,"AeroMéxico, ""Mex"" Inc",,curated,\n'))
+    assert rows[0][3] == 'AeroMéxico, "Mex" Inc'
+
+
+def test_a_listed_group_keeps_the_group_name_from_the_groups_file(db_path, tmp_path):
+    add_carriers(db_path, ("19790", "A1", "Delta Air Lines Inc."))
+    rebuild = names_rebuild(tmp_path, "19790,Delta Air Lines,Delta,curated,\n", "19790,delta,Delta,Northwest,\n")
+    rows = query(db_path, NAME_COLUMNS, rebuild)
+    assert rows == [("19790", "delta", "Delta", "Delta Air Lines", "Delta", "Northwest")]
+
+
+KIND = "SELECT airline_id, group_kind FROM carrier_group ORDER BY airline_id"
+
+
+def test_a_group_is_a_merger_unless_the_groups_file_says_it_is_the_same_airline(db_path, tmp_path):
+    add_carriers(db_path, ("1", "e1", "Porter A"), ("2", "e2", "Porter B"), ("3", "e3", "Delta"), ("4", "e4", "Lone Air"))
+    rebuild = names_rebuild(tmp_path, "", "1,porter,Porter,,same-airline,\n2,porter,Porter,,same-airline,\n3,delta,Delta,,,\n", kind_column=True)
+    assert query(db_path, KIND, rebuild) == [("1", "same-airline"), ("2", "same-airline"), ("3", "merger"), ("4", "merger")]
+
+
+def test_a_groups_file_without_a_kind_column_makes_every_group_a_merger(db_path, tmp_path):
+    add_carriers(db_path, ("3", "e3", "Delta"))
+    assert query(db_path, KIND, names_rebuild(tmp_path, "", "3,delta,Delta,,\n")) == [("3", "merger")]
+
+
+def test_an_unknown_kind_is_refused(db_path, tmp_path):
+    add_carriers(db_path, ("3", "e3", "Delta"))
+    with pytest.raises(ValueError, match="kind"):
+        query(db_path, KIND, names_rebuild(tmp_path, "", "3,delta,Delta,,takeover,\n", kind_column=True))
+
+
+def test_a_database_made_before_the_brand_columns_still_rebuilds(tmp_path):
+    from build_database import create_schema
+    conn = sqlite3.connect(tmp_path / "old.db")
+    conn.execute("CREATE TABLE carrier_group ([airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT) WITHOUT ROWID")
+    create_schema(conn)
+    columns = [r[1] for r in conn.execute("PRAGMA table_info(carrier_group)")]
+    assert {"airline_brand", "group_includes", "group_kind"} <= set(columns)

@@ -7,6 +7,7 @@ import { buildFamilySeries } from '/static/charts/src/rollup.js';
 import { kindOptions } from '/static/charts/src/aircraft.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { replaceSearch } from '/static/nav/src/state.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { formatCount, millionsAxis } from '/static/common/numbers.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight } from '/static/common/highlight.js';
@@ -26,6 +27,7 @@ const state = {
   measure: pick('measure', Object.keys(MATRIX_MEASURES), 'passengers'),
   service: pick('service', ['all', 'domestic', 'international'], 'all'),
   aircraftKind: params.get('type') || 'all',  // checked against the menu once the data is in
+  span: parseSpan(params.get('span')), // all years (the site's), or only those with data
 };
 state.kind = pick('flights', FLIGHTS, defaultFlights(state.measure));
 let rows = [];
@@ -38,7 +40,8 @@ function pushState() {
   if (state.kind !== defaultFlights(state.measure)) q.set('flights', state.kind);
   if (state.service !== 'all') q.set('service', state.service);
   if (state.aircraftKind !== 'all') q.set('type', state.aircraftKind);
-  history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'flights', 'service', 'type'], `?${q}`)}`);
+  if (state.span !== DEFAULT_SPAN) q.set('span', state.span);
+  history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'flights', 'service', 'type', 'span'], `?${q}`)}`);
 }
 
 function draw() {
@@ -46,13 +49,13 @@ function draw() {
   box.replaceChildren();
   const res = buildFamilySeries(rows, { ...state, split: 'maker' });
   if (!res.points.length) { box.textContent = `No ${unit()} for this selection.`; return; }
-  const years = res.years.map(String);
+  const years = yearDomain(res.years, { span: state.span, ...siteYears(document.body.dataset) }).map(String);
   const labelEvery = years.length <= 15 ? 1 : 5;
   const data = res.points.map((p) => ({ ...p, year: String(p.year) }));
   const tips = periodRows(data, { key: (p) => p.year, order: res.series, format: measureFormat(state.measure, formatCount) });
   const colors = { ...seriesColours(res.series, isDark()), legend: true };
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 900, 1100),
+    width: chartWidth(box),
     height: 420,
     marginLeft: 64,
     style: { background: 'transparent', fontSize: '12px' },
@@ -86,7 +89,8 @@ async function main() {
   $('mk-aircraft').replaceChildren(...kinds.map((o) => new Option(o.label, o.value)));
   if (!kinds.some((o) => o.value === state.aircraftKind)) { state.aircraftKind = 'all'; pushState(); }
   $('mk-aircraft').value = state.aircraftKind;
-  for (const [id, field] of [['mk-measure', 'measure'], ['mk-kind', 'kind'], ['mk-service', 'service'], ['mk-aircraft', 'aircraftKind']]) {
+  $('year-span').value = state.span;
+  for (const [id, field] of [['mk-measure', 'measure'], ['mk-kind', 'kind'], ['mk-service', 'service'], ['mk-aircraft', 'aircraftKind'], ['year-span', 'span']]) {
     $(id).addEventListener('change', (e) => {
       if (field === 'measure' || field === 'kind') {
         // flights left at their default follow the measure (src/flights.js)

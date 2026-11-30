@@ -83,7 +83,7 @@ Questions:
 
 - **Deferred minors from its final review:**
   - **Clicking "clear" with a mouse** hides the highlight line, so the chart moves up about 30px under the pointer and highlights whatever is now beneath it until the pointer moves. Blanking the line rather than hiding it would keep its space.
-  - **The highlight line uses the airline group's legal name**, unshortened (e.g. "Hyannis Air Service, Inc. dba Cape Air").
+  - **The highlight line uses the airline group's name from the data** (e.g. "Cape Air"), not the BTS name.
   - **With `measure=load_factor`** (lines, not a stack), the line still says "Highlighting …", but nothing is highlighted.
   - **`setPinned` and its WeakMap in `static/common/highlight.js` are unused,** because "clear" redraws instead.
   - **Tests:** the family `keep` test checks "Other"'s total but re-imports `buildFamilySeries`, which is already imported.
@@ -187,6 +187,10 @@ A shared set of base styles for both kinds of page could hold the column, the ty
 - **Extended saved queries (branch `extended_saved_queries`; started).** The saved queries are the site's open data, so the next idea is to make them answer the questions the charts raise.
   - Built so far: `family_detail` takes `year`, `service`, `kind` and `sort` (name, passengers or freight, within each year); a new `family_airlines` gives one row per airline for a family (or one of its aircraft) in a year or all years, summed over service and kind, with the same filters and sort. A bar on the family and aircraft charts opens it for that year (on the aircraft split a bar still opens the aircraft's page; a tooltip can't hold a link, so it is the bar).
   - Still to decide: derived columns (freight per departure, seats per departure, passengers per seat as a load factor; integer division in SQLite needs a `1.0 *`), and which of the other saved queries want the same year, filter and sort parameters.
+
+### 6a. Year axes: done (branch `all-years-span`, plan `docs/superpowers/plans/2026-11-21-all-years-span.md`)
+
+- **Convention:** every chart with a year axis, US and European, offers all years, the site's `min_year`..`max_year`, as its default, and "years flown" as a zoom (`?span=flown`), so a year is the same width from page to page and 36 years fill the chart. Quiet years are empty slots, never dropped. One width cap, 1200px (`chartWidth` in `static/charts/src/span.js`). The movers page's line chart keeps the two years it compares, and a route's single year (by month) has no choice.
 
 ### 7. Map controls: not started (noted November 2026)
 

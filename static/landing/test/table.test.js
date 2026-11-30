@@ -160,3 +160,12 @@ test('a city row opens its city page, ranked by the table\'s year and counted it
   assert.equal(cityHref('32575', { year: 'all', dir: 'out' }), '/airports/cities/32575?dir=out');
   assert.equal(cityHref('solo:ZZZ'), null);
 });
+
+import { countriesHref } from '../src/table.js';
+
+test('a country link carries the sort, as an airport link does, and the country page back to the countries the same', () => {
+  assert.equal(countryHref('United Kingdom', { year: 2025, dir: '', sort: 'freight' }, 2025), '/airports/countries/united-kingdom?sort=freight');
+  assert.equal(countryHref('United Kingdom', { year: 2019, dir: 'out', sort: 'passengers' }, 2025), '/airports/countries/united-kingdom?year=2019&dir=out');
+  assert.equal(countriesHref({ year: 2019, dir: 'in', sort: 'deps' }, 2025), '/airports/countries?year=2019&sort=deps&dir=in');
+  assert.equal(countriesHref({ year: 2025, dir: '', sort: 'passengers' }, 2025), '/airports/countries');
+});

@@ -113,12 +113,17 @@ export function groupCities(rows, by = 'city') {
 
 // a country's page: its name in lower case without accents, anything else between words a dash (plugins/t100_globe.py does the same)
 export const countrySlug = (name) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-export const countryHref = (name, { year = 'all', dir = '' } = {}, maxYear) => {
+// a country's link keeps the table's year, way and sort (the countries table and a country's page rank by the same columns)
+const countryQuery = ({ year = 'all', dir = '', sort = 'passengers' }, maxYear) => {
   const q = new URLSearchParams();
   if (year !== maxYear) q.set('year', year);
+  if (sort !== 'passengers') q.set('sort', sort);
   if (dir) q.set('dir', dir);
-  return `${TABLE_PATHS.country}/${countrySlug(name)}${q.size ? `?${q}` : ''}`;
+  return q.size ? `?${q}` : '';
 };
+export const countryHref = (name, settings = {}, maxYear) => `${TABLE_PATHS.country}/${countrySlug(name)}${countryQuery(settings, maxYear)}`;
+// and a country's page links back to the countries table the same way
+export const countriesHref = (settings = {}, maxYear) => `${TABLE_PATHS.country}${countryQuery(settings, maxYear)}`;
 
 // a city row's page, /airports/cities/<market>, for a BTS market (a "solo:" airport has none): its destinations ranked by the table's
 // year (the page's own default is all years), counted the table's way

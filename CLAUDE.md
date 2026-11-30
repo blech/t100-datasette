@@ -11,14 +11,14 @@ Datasette project visualising BTS T-100 flight data (1990-2025). `README.md` is 
 ## The database
 
 - `t100.db` is ~2.9GB, uncommitted (`*.db` and `*.csv` are gitignored apart from the `data/` rules files). Don't scan it casually: use indexed queries and `LIMIT`, and prefer the rollup tables to the segment tables.
-- The derived/rollup tables are rebuilt with `build_database.rebuild_derived_tables` after loading data or editing `data/aircraft_families.csv` / `data/carrier_groups.csv`.
+- The derived/rollup tables are rebuilt with `build_database.rebuild_derived_tables` after loading data or editing `data/aircraft_families.csv`, `data/carrier_groups.csv` or `data/carrier_names.csv`. For a name or group edit alone, `scripts/rebuild_names.py` rebuilds just the seven tables it reaches (not only `carrier_group`: five rollups copy its group ids or names, and `search_index` reads them).
 - `schema.sql` is generated from `build_database.py`. Change the Python, not the SQL.
 - New tables/columns must exist on the Fly volume before a code deploy, or the post-deploy smoke check fails.
 - When a new year of data is loaded, bump `max_year` under `plugins: t100_globe` in `datasette.yml`.
 
 ## Where things live
 
-- `plugins/t100_globe.py`: the front page and all `/airports/...` page routes (old paths redirect). Other plugins are small: `t100_guard.py`, `t100_render_links.py`, `t100_usage.py`, `t100_direction.py`, `t100_schema.py`.
+- `plugins/t100_globe.py`: the front page and all `/airports/...` page routes (old paths redirect). Other plugins are small: `t100_guard.py`, `t100_render_links.py`, `t100_usage.py`, `t100_direction.py`, `t100_schema.py`, `t100_search.py` (the header search, over both databases); `t_avia.py` has the European pages.
 - `datasette.yml`: settings and every canned query (the SQL behind the charts).
 - `templates/`: Jinja pages, all extending `t100_base.html` (the doctype, head, nav, footer; pages fill its blocks, and the maps override `body`); `base.html` is the other one, Datasette's own pages in the site's light style (`static/datasette/style.css`); `_nav.html`, `_footer.html` etc. are shared partials.
 - `static/`: plain ES modules. Edit these; there is no build step in development. `common/` is shared (number formatting in `numbers.js`, palette, popovers), `nav/` is the header and theme chooser, `globe/`, `charts/`, `home/`, `dedicated/` are per-page code. Vendored libraries live in `vendor/` dirs.

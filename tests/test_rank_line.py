@@ -5,7 +5,7 @@ from tests.helpers import get, put_airport_carriers, put_airport_years
 from tests.test_dedicated_airports import cell, city, three_airports
 
 
-def row(measure, total, size_rank, group="Southwest (incl. AirTran)", share=0.766, dedicated_rank=None, size_count=500):
+def row(measure, total, size_rank, group="Southwest", share=0.766, dedicated_rank=None, size_count=500):
     return dict(measure=measure, total=total, size_rank=size_rank, size_count=size_count, group_id="g", group_name=group, airline_total=total * share, share=share, dedicated_rank=dedicated_rank)
 
 
@@ -18,7 +18,7 @@ def test_ordinals():
 
 
 def test_the_line_says_what_an_airport_handled_how_big_that_is_and_how_dedicated(ds):
-    oak = [row("passengers", 9_151_613, 48, share=0.7662, dedicated_rank=7), row("freight", 1_091_593_994, 17, "Federal Express Corporation", 0.8175, 5)]
+    oak = [row("passengers", 9_151_613, 48, share=0.7662, dedicated_rank=7), row("freight", 1_091_593_994, 17, "Federal Express", 0.8175, 5)]
     assert plain(rank_sentences("OAK", 2025, oak)) == (
         "In 2025, OAK had 9.15 million passengers, making it the 48th busiest airport in the US, and 546,000 tons of freight, the 17th busiest. "
         "It was also the 7th most dedicated airport for passenger flights, with Southwest carrying 76.6% of its passengers, "

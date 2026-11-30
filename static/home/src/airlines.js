@@ -1,15 +1,3 @@
-const LEGAL_ENDING = /[\s,]+(?:Inc\.?|Co\.?|LLC|L\.L\.C\.|Corp\.?|Corporation|Ltd\.?)$/;
-
-// "Southwest Airlines Co." -> "Southwest Airlines", matching short_airline_name in the plugin
-export function shortAirlineName(name) {
-  let previous;
-  let out = String(name);
-  while (previous !== out) { previous = out; out = out.replace(LEGAL_ENDING, '').trim(); }
-  return out;
-}
-
-const brand = (name) => shortAirlineName(name).replace(/\s+Air\s?Lines$/i, '') || shortAirlineName(name);
-
 // top_carrier_history rows -> one point per year and airline, and the airlines biggest-first in the latest year
 export function airlineLines(rows) {
   const points = [];
@@ -17,7 +5,7 @@ export function airlineLines(rows) {
   for (const r of rows) {
     if (r.share === null || r.share === undefined || r.share === '') continue;
     const year = Number(r.year);
-    const series = brand(r.airline_name);
+    const series = r.airline_brand;
     points.push({ year, series, share: Number(r.share) });
     const seen = latest.get(series);
     if (!seen || year > seen.year || (year === seen.year && Number(r.share) > seen.share)) latest.set(series, { year, share: Number(r.share) });
@@ -50,7 +38,7 @@ export function passengerBands(rows, series) {
   for (const r of rows) {
     const year = Number(r.year);
     const passengers = Number(r.passengers);
-    points.push({ year, series: brand(r.airline_name), passengers });
+    points.push({ year, series: r.airline_brand, passengers });
     rest.set(year, (rest.has(year) ? rest.get(year) : Number(r.total)) - passengers);
   }
   for (const [year, passengers] of rest) points.push({ year, series: OTHER_AIRLINES, passengers });
@@ -59,7 +47,7 @@ export function passengerBands(rows, series) {
 }
 
 // livery colours for the airlines that have been in the top four, and distinct fallbacks for any newcomer
-const LIVERY = { Southwest: '#D99A00', Delta: '#C8102E', American: '#7A8A96', United: '#1F5FD1', 'US Airways': '#2E8B57' };
+const LIVERY = { Southwest: '#D99A00', Delta: '#C8102E', American: '#7A8A96', United: '#1F5FD1', 'US Airways': '#2E8B57', Alaska: '#0E8A7D' };
 const FALLBACK = ['#8E5BB5', '#2A9D8F', '#D9763A', '#5C6BC0'];
 
 export function airlineColours(names) {

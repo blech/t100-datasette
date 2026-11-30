@@ -1,3 +1,4 @@
+from pathlib import Path
 import re
 
 from tests.helpers import get
@@ -111,3 +112,58 @@ def test_a_foreign_airlines_pages_say_the_data_is_only_its_us_flights(ds, db_pat
         assert 'id="foreign-airline-note"' in get(ds, f"/airlines/british-airways{tail}").text, tail
         assert 'id="foreign-airline-note"' in get(ds, f"/airlines/19540{tail}").text, tail
         assert 'id="foreign-airline-note"' not in get(ds, f"/airlines/delta{tail}").text, tail
+
+
+VOLARIS = "Concesionaria Vuela Compania De Aviacion SA de CV (Volaris)"
+
+
+def put_volaris(db_path):
+    put(db_path, "carriers", [dict(airline_id="21351", carrier_group="0", unique_carrier_name=VOLARIS)])
+    put(db_path, "carrier_group", [dict(airline_id="21351", airline_name="Volaris")])
+    put(db_path, "carrier_group_year", [dict(year=2019, airline_id="21351", group_id="21351", group_name="Volaris", domestic=0,
+                                             service_class="F", deps=4, seats=400, passengers=300, freight=0)])
+
+
+def test_an_airlines_breadcrumb_and_footnote_use_its_short_name(ds, db_path):
+    put_volaris(db_path)
+    for tail in ["", "/routes", "/aircraft", "/changes", "/globe"]:
+        page = get(ds, f"/airlines/21351{tail}").text
+        assert "Concesionaria" not in re.search(r'<nav class="crumbs".*?</nav>', page, re.S).group(0), tail
+        assert "Volaris" in re.search(r'<nav class="crumbs".*?</nav>', page, re.S).group(0), tail
+        note = re.search(r'id="foreign-airline-note">(.*?)</p>', page, re.S).group(1)
+        assert note.startswith("The data only includes Volaris's flights"), tail
+
+
+def put_delta(db_path):
+    put(db_path, "carriers", [dict(airline_id="19790", carrier_group="3", unique_carrier_name="Delta Air Lines Inc."),
+                              dict(airline_id="19386", carrier_group="3", unique_carrier_name="Northwest Airlines Inc.")])
+    put(db_path, "carrier_group", [dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines", group_includes="Northwest"),
+                                   dict(airline_id="19386", group_id="delta", group_name="Delta", airline_name="Northwest Airlines", group_includes="Northwest")])
+    for airline in ("19790", "19386"):
+        put(db_path, "carrier_group_year", [dict(year=2005, airline_id=airline, group_id="delta", group_name="Delta", domestic=1,
+                                                 service_class="F", deps=4, seats=400, passengers=300, freight=0)])
+
+
+def test_a_group_page_says_what_it_includes(ds, db_path):
+    put_delta(db_path)
+    page = get(ds, "/airlines/delta").text
+    assert re.search(r'<h1 id="airline-name">Delta <span class="includes">\(incl\. Northwest\)</span></h1>', page)
+    assert re.search(r"<title>[^<]*Delta \(incl\. Northwest\)", page)
+    crumbs = re.search(r'<nav class="crumbs".*?</nav>', get(ds, "/airlines/delta/routes").text, re.S).group(0)
+    assert "Delta" in crumbs and "incl." not in crumbs
+
+
+def test_a_single_airlines_page_names_it_as_bts_does(ds, db_path):
+    put_volaris(db_path)
+    put_delta(db_path)
+    page = get(ds, "/airlines/21351").text
+    assert f'<p class="related" id="full-name">Listed by BTS as {VOLARIS}</p>' in page
+    assert VOLARIS in get(ds, "/airlines/21351/changes").text.split('id="full-name"')[1].split("</p>")[0]
+    assert 'id="full-name"' not in get(ds, "/airlines/delta").text
+    assert 'id="full-name"' in get(ds, "/airlines/19386").text   # a member of a group is a single airline too
+
+
+def test_the_plugin_has_no_name_regexes():
+    source = Path("plugins/t100_globe.py").read_text()
+    for word in ("LEGAL_ENDING", "short_name", "short_airline_name", "dba"):
+        assert word not in source, word

@@ -6,16 +6,18 @@ import { setMenus, offerOnly } from '/static/common/menus.js';
 import { sizeSeries, placeCounts, classifyChanges, summariseChanges, airlineList, changeSort, sortChanges } from '/static/charts/src/airport.js';
 import { formatYearMonth } from '/static/charts/src/airline.js';
 import { airportGone, flownText, mostText } from '/static/charts/src/gone.js';
-import { shortName } from '/static/charts/src/names.js';
 import { airportTip } from '/static/charts/src/labels.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { periodRows, attachPopover } from '/static/common/popover.js';
 import { attachHighlight } from '/static/common/highlight.js';
+import { linkLegend } from '/static/common/legendlinks.js';
+import { carriedSearch } from '/static/charts/src/aircraft.js';
 import { palette, seriesColours, isDark } from '/static/common/palette.js';
 import { formatCount, exactCount, millionsAxis } from '/static/common/numbers.js';
 import { replaceSearch } from '/static/nav/src/state.js';
-import { yearDomain } from '/static/charts/src/span.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { parseDir, countWord, cutoff, setDir } from '/static/common/direction.js';
+import { countBy, isEurope, airportsBase } from '/static/common/source.js';
 
 // the airport's two new views share this script: over time (how big, how many places) and what changed
 const origin = document.body.dataset.origin;
@@ -24,9 +26,14 @@ const lastYear = Number(document.body.dataset.lastYear) || null;
 const dir = parseDir(location.search);
 const MATRIX_MEASURES = matrixMeasures(dir);
 const flown = { '': 'to and from', out: 'to', in: 'from' }[dir];
+// a European airport's page counts a destination by its passengers (10,000 a year both ways by default), not its flights
+const EUROPE = isEurope();
+const BY = countBy();
+const MIN_CHOICES = EUROPE ? ['5000', '25000', '50000', '250000'] : ['1', '12', '52', '365'];
+const MIN_DEFAULT = EUROPE ? '5000' : '12';
 // the "at least" choices are counted one way; both ways doubles them, once stays once
 const atLeast = (v) => (Number(v) === 1 ? 1 : cutoff(dir, Number(v)));
-const timesWord = (v) => (Number(v) === 1 ? 'once' : `${atLeast(v)} times`);
+const timesWord = (v) => (EUROPE ? `${exactCount(atLeast(v))} passengers` : Number(v) === 1 ? 'once' : `${atLeast(v)} times`);
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const pick = (key, allowed, fallback) => (allowed.includes(params.get(key)) ? params.get(key) : fallback);
@@ -35,7 +42,7 @@ const unit = (m) => MATRIX_MEASURES[m].toLowerCase();
 const yearPopover = { content: (d) => ({ title: d.period, rows: d.rows }), at: (d) => [d.period, d.top] };
 const plot = (box, options, popover) => {
   const chart = Plot.plot({
-    width: Math.min(box.clientWidth || 900, 1100), height: 320, marginLeft: 64,
+    width: chartWidth(box), height: 320, marginLeft: 64,
     style: { background: 'transparent', fontSize: '12px' }, ...options,
   });
   attachHighlight(chart);
@@ -53,9 +60,10 @@ const wholeTicks = (max) => {
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((s) => max / s <= 8) || 1000;
   return Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step);
 };
-// both charts run over the airport's whole span, every year in it, so they line up even when a setting leaves years empty
+// both charts run over the site's years, or zoomed to the airport's whole span (every year in it), so they line up even
+// when a setting leaves years empty
 function yearAxis(years) {
-  const shown = yearDomain(years, { span: 'all', min: firstYear, max: lastYear }).map(String);
+  const shown = yearDomain([firstYear, lastYear, ...years], { span: $('year-span').value, ...siteYears(document.body.dataset) }).map(String);
   const every = shown.length <= 15 ? 1 : 5;
   return { type: 'band', domain: shown, label: null, tickSize: 0, tickFormat: (d) => (Number(d) % every === 0 ? d : '') };
 }
@@ -78,9 +86,8 @@ function drawSize() {
   const res = sizeSeries(size, { measure, flights, split });
   const box = $('size-chart');
   if (!res.points.length) { box.textContent = `No ${unit(measure)} for this selection.`; return; }
-  const names = split === 'airline' ? res.series.map((n) => (n === 'Other' ? n : shortName(n))) : res.series;
-  const nameOf = new Map(res.series.map((n, i) => [n, names[i]]));
-  const data = res.points.map((p) => ({ year: String(p.year), series: nameOf.get(p.series), value: p.value }));
+  const names = res.series;
+  const data = res.points.map((p) => ({ year: String(p.year), series: p.series, value: p.value }));
   const p = palette(isDark());
   const colour = split === 'airline' ? seriesColours(names, isDark())
     : { domain: names, range: names.map((n) => (split === 'kind' ? p.kind[n] : p.service[n])) };
@@ -96,22 +103,13 @@ function drawSize() {
   }, yearPopover);
   // each named airline in the legend opens its page, showing the same measure for the same flights
   if (split !== 'airline') return;
-  const idOf = new Map([...res.links].map(([name, id]) => [nameOf.get(name), id]));
-  const q = new URLSearchParams();
-  if (measure !== 'passengers') q.set('measure', measure);
-  if (flights !== defaultFlights(measure)) q.set('flights', flights);
-  const search = q.size ? `?${q}` : '';
-  for (const sw of chart.querySelectorAll('[class*="-swatch"]:not([class*="-swatches"])')) {
-    const id = idOf.get(sw.textContent.trim());
-    const text = [...sw.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-    if (!id || !text) continue;
-    const a = Object.assign(document.createElement('a'), { href: `/airlines/${id}${search}`, textContent: text.textContent });
-    text.replaceWith(a);
-  }
+  // res.links is keyed by the names the legend shows (the queries' stored names)
+  const search = carriedSearch({ measure, flights, service: 'all' });
+  linkLegend(chart, (name) => res.links.has(name) && `/airlines/${res.links.get(name)}${search}`);
 }
 
 function drawPlaces() {
-  const counts = placeCounts(places, { min: atLeast($('ap-min').value) });
+  const counts = placeCounts(places, { min: atLeast($('ap-min').value), by: BY });
   const box = $('places-chart');
   if (!counts.length) { box.textContent = 'No destinations at that level.'; return; }
   const series = ['domestic', 'international'].filter((s) => counts.some((c) => c.service === s));
@@ -133,10 +131,11 @@ async function overTime() {
   $('ap-measure').value = pick('measure', Object.keys(MATRIX_MEASURES), 'passengers');
   $('ap-flights').value = pick('flights', FLIGHTS, defaultFlights($('ap-measure').value));
   $('ap-split').value = pick('split', ['service', 'kind', 'airline'], 'service');
-  $('ap-min').value = pick('min', ['1', '12', '52', '365'], '12');
-  const save = () => remember(['measure', 'flights', 'split', 'min'], {
+  $('ap-min').value = pick('min', MIN_CHOICES, MIN_DEFAULT);
+  $('year-span').value = parseSpan(params.get('span'));
+  const save = () => remember(['measure', 'flights', 'split', 'min', 'span'], {
     measure: [$('ap-measure').value, 'passengers'], flights: [$('ap-flights').value, defaultFlights($('ap-measure').value)],
-    split: [$('ap-split').value, 'service'], min: [$('ap-min').value, '12'],
+    split: [$('ap-split').value, 'service'], min: [$('ap-min').value, MIN_DEFAULT], span: [$('year-span').value, DEFAULT_SPAN],
   });
   // measure, flights and split are settled together (src/flights.js), once the rows show what's worth offering
   const menus = { measure: $('ap-measure'), flights: $('ap-flights'), split: $('ap-split') };
@@ -155,7 +154,7 @@ async function overTime() {
   }
   // an airport with no freight isn't offered it, nor freight flights or a split by kind with no freighters
   const asked = settings();
-  const offered = offeredBy(size, { measures: Object.keys(MATRIX_MEASURES), splits: ['service', 'kind', 'airline'] });
+  const offered = offeredBy(size, { measures: Object.keys(MATRIX_MEASURES), splits: EUROPE ? ['service', 'kind'] : ['service', 'kind', 'airline'] });
   offerOnly(menus, offered);
   let current = settle(asked, null, { offered });
   setMenus(menus, current);
@@ -171,6 +170,7 @@ async function overTime() {
     });
   }
   $('ap-min').addEventListener('change', () => { save(); drawPlaces(); });
+  $('year-span').addEventListener('change', () => { save(); drawSize(); drawPlaces(); });
   document.addEventListener('t100:theme', () => { drawSize(); drawPlaces(); });
 }
 
@@ -181,7 +181,7 @@ let airportInfo = new Map(); // code -> the airports query's row, for a destinat
 let sortChoice = null; // the column last asked for; each status falls back to its own default where it can't sort by it
 
 const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; return td; };
-const word = countWord(dir).toLowerCase();
+const word = EUROPE ? 'passengers' : countWord(dir).toLowerCase();
 const deps = (n) => { const td = cell(formatCount(n), 'num'); td.title = `${exactCount(n)} ${word}`; return td; };
 // a header row; a column with a sort key is a button (the busiest-airports table's), marked when the list is sorted by it
 const head = (labels, { sortable = [], sorted = null, onSort = () => {} } = {}) => {
@@ -219,12 +219,13 @@ function goneRows(show) {
 function nameCell(show, id, name) {
   const td = cell('', 'left');
   if (show === 'airlines') {
-    if (id === 'unknown') td.textContent = shortName(name);
-    else td.append(Object.assign(document.createElement('a'), { href: `/airlines/${id}`, textContent: shortName(name), title: name }));
+    if (id === 'unknown') td.textContent = name;
+    else td.append(Object.assign(document.createElement('a'), { href: `/airlines/${id}`, textContent: name }));
   } else {
     // the code at a fixed width, so the places beside it line up as a column of their own
-    td.append(Object.assign(document.createElement('a'), { href: `/airports/${origin}/${id}`, textContent: id, className: 'code', title: airportTip(id, airportInfo) }),
-      Object.assign(document.createElement('small'), { textContent: name || '' }));
+    // a destination opens the route
+    const code = Object.assign(document.createElement('a'), { href: `${airportsBase()}/${origin}/${id}`, textContent: id, className: 'code', title: airportTip(id, airportInfo) });
+    td.append(code, Object.assign(document.createElement('small'), { textContent: name || '' }));
   }
   return td;
 }
@@ -254,7 +255,7 @@ async function drawTable() {
       const most = cell(mostText(x), 'num');
       most.title = `${exactCount(x.peakDeps)} ${word} in ${x.peakYear}`;
       return [nameCell(show, x.code, x.name), deps(x.deps_a), most,
-        show === 'airlines' ? cell(exactCount(x.places), 'num') : cell(airlineList(x.members.map(shortName)), 'left'), cell(flownText(x), 'left')];
+        show === 'airlines' ? cell(exactCount(x.places), 'num') : cell(airlineList(x.members), 'left'), cell(flownText(x), 'left')];
     };
   } else {
     setDataLink('airport_changes', { origin, a, b, group: '', dir });
@@ -264,7 +265,13 @@ async function drawTable() {
       [third, show === 'airlines' ? 'num' : 'left'], [show === 'airlines' ? `${when} here` : when, 'left', 'when']];
     row = (x) => (show === 'airlines'
       ? [nameCell(show, x.id, x.name), deps(x.deps_a), deps(x.deps_b), cell(exactCount(x.places), 'num'), cell(String(x.year), 'left')]
-      : [nameCell(show, x.code, x.city), deps(x.deps_a), deps(x.deps_b), cell(airlineList(x.airlines.map(shortName)), 'left'), cell(formatYearMonth(x.ym), 'left')]);
+      : [nameCell(show, x.code, x.city), deps(x.deps_a), deps(x.deps_b), cell(airlineList(x.airlines), 'left'), cell(formatYearMonth(x.ym), 'left')]);
+  }
+  if (EUROPE) {
+    // the European data doesn't name airlines, so there's no airlines column (its fourth)
+    columns.splice(3, 1);
+    const withAirlines = row;
+    row = (x) => { const cells = withAirlines(x); cells.splice(3, 1); return cells; };
   }
   const shown = sortChanges(items, status, sorted);
   const sortable = ['a', 'b', 'peak', 'when'].filter((k) => changeSort(status, k) === k);
@@ -283,9 +290,10 @@ async function summarise() {
   const c = summariseChanges(classifyChanges(changes, { min: atLeast(min), show: 'destinations' }));
   const total = c.kept + c.dropped;
   const times = timesWord(min);
+  const had = EUROPE ? `had ${exactCount(total)} destination${total === 1 ? '' : 's'} with ${times} or more` : `had flights ${flown} ${exactCount(total)} airport${total === 1 ? '' : 's'} at least ${times}`;
   const text = total
-    ? `In ${a} ${origin} had flights ${flown} ${exactCount(total)} airport${total === 1 ? '' : 's'} at least ${times}. By ${b}, ${exactCount(c.kept)} were still served, ${exactCount(c.dropped)} were dropped and ${exactCount(c.added)} new ones had been added.`
-    : `No airports were flown ${dir ? flown : "to or from"} ${times} in ${a}.`;
+    ? `In ${a} ${origin} ${had}. By ${b}, ${exactCount(c.kept)} were still served, ${exactCount(c.dropped)} were dropped and ${exactCount(c.added)} new ones had been added.`
+    : EUROPE ? `No destinations had ${times} in ${a}.` : `No airports were flown ${dir ? flown : "to or from"} ${times} in ${a}.`;
   $('change-summary').textContent = text;
   const key = JSON.stringify(goneParams('destinations'));
   let between = 0;
@@ -319,13 +327,13 @@ async function whatChanged() {
   const defaultFrom = String(Math.max(firstYear, lastYear - 6));
   $('ap-b').value = within(params.get('to'), String(lastYear));
   $('ap-a').value = within(params.get('from'), defaultFrom);
-  $('ap-min').value = pick('min', ['1', '12', '52', '365'], '12');
+  $('ap-min').value = pick('min', MIN_CHOICES, MIN_DEFAULT);
   $('ap-show').value = pick('show', ['destinations', 'airlines'], 'destinations');
   $('ap-status').value = pick('status', ['dropped', 'gone', 'added', 'kept'], 'dropped');
   sortChoice = pick('sort', ['a', 'b', 'peak', 'when'], null);
   // the sort is kept in the address only where it isn't the status's own default
   const save = () => remember(['min', 'from', 'to', 'show', 'status', 'sort'], {
-    min: [$('ap-min').value, '12'], from: [$('ap-a').value, defaultFrom], to: [$('ap-b').value, String(lastYear)],
+    min: [$('ap-min').value, MIN_DEFAULT], from: [$('ap-a').value, defaultFrom], to: [$('ap-b').value, String(lastYear)],
     show: [$('ap-show').value, 'destinations'], status: [$('ap-status').value, 'dropped'],
     sort: [changeSort($('ap-status').value, sortChoice), changeSort($('ap-status').value, null)],
   });

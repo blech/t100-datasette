@@ -80,7 +80,7 @@ function render() {
     const rank = rankCell(i + 1);
     rank.prepend(toggle, ' ');
     const name = cell('', 'city');
-    if (state.group === 'country') name.append(link(countryHref(c.name, { year: state.year, dir }, maxYear), c.name, tip)); // the country's own page lists every airport
+    if (state.group === 'country') name.append(link(countryHref(c.name, { year: state.year, dir, sort: state.sort }, maxYear), c.name, tip)); // the country's own page lists every airport
     else if (cityHref(c.key)) name.append(link(cityHref(c.key, { year: state.year, dir }), c.name, tip)); // a city's page draws its destinations
     else name.textContent = c.name;
     name.title = tip;
@@ -93,7 +93,7 @@ function render() {
     const country = state.group === 'country';
     const { shown, others } = country ? splitAirports(c.airports) : (({ shown, small }) => ({ shown, others: small }))(splitSmall(c.airports));
     for (const a of shown) body.append(airportRow(a, true, 0));
-    if (others.length) body.append(othersRow(c, others, country ? countryHref(c.name, { year: state.year, dir }, maxYear) : undefined));
+    if (others.length) body.append(othersRow(c, others, country ? countryHref(c.name, { year: state.year, dir, sort: state.sort }, maxYear) : undefined));
   }
 }
 

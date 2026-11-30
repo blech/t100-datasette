@@ -1,5 +1,5 @@
 # tests/test_home_stories.py
-from plugins.t100_globe import airport_story, carrier_shares, concentration_story, engine_story, short_airline_name
+from plugins.t100_globe import airport_story, carrier_shares, concentration_story, engine_story
 
 
 def test_airport_story_names_the_top_three():
@@ -40,17 +40,10 @@ def test_concentration_story_without_a_dip_has_no_low_year():
     assert concentration_story(rows, 1990, 2025)["low_year"] is None
 
 
-def test_carrier_shares_shorten_names():
-    rows = [dict(airline_id="19393", airline_name="Southwest Airlines Co.", share=0.1542),
-            dict(airline_id="19805", airline_name="American Airlines Inc.", share=0.151)]
+def test_carrier_shares_use_the_names_as_stored():
+    rows = [dict(airline_id="19393", airline_name="Southwest Airlines", share=0.1542),
+            dict(airline_id="19805", airline_name="American Airlines", share=0.151)]
     assert carrier_shares(rows) == [{"name": "Southwest Airlines", "share": "15.4%"}, {"name": "American Airlines", "share": "15.1%"}]
-
-
-def test_short_airline_name_drops_legal_endings_only():
-    assert short_airline_name("Delta Air Lines Inc.") == "Delta Air Lines"
-    assert short_airline_name("Trans World Airways LLC") == "Trans World Airways"
-    assert short_airline_name("SkyWest Airlines Inc.") == "SkyWest Airlines"
-    assert short_airline_name("Allegiant Air") == "Allegiant Air"
 
 
 def test_stories_with_a_missing_year_are_none():

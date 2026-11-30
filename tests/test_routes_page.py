@@ -55,9 +55,9 @@ def test_the_settings_read_as_one_sentence(ds):
     html = get(ds, "/airports/ATL/destinations").text
     sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', html, re.S).group(1)
     ids = re.findall(r'<select id="([^"]+)"', sentence)
-    assert ids == ["matrix-measure", "matrix-service", "matrix-n", "matrix-group", "matrix-flown", "matrix-rank"]
+    assert ids == ["matrix-measure", "matrix-service", "matrix-n", "matrix-group", "matrix-flown", "matrix-rank", "year-span"]
     text = re.sub(r"<select.*?</select>", "*", sentence, flags=re.S)
-    assert " ".join(text.split()) == "Show * on * for the top * * *, ranked by *."
+    assert " ".join(text.split()) == "Show * on * for the top * * *, ranked by *, shown over *."
 
 
 def test_page_offers_destinations_first_flown_after_the_data_starts_or_dropped_by_its_end(ds):

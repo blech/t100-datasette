@@ -1,13 +1,15 @@
 import * as Plot from '/static/charts/vendor/plot.js';
 import { useLabelTips, attachLabelTips } from '/static/charts/labeltips.js';
 import { setDataLink } from '/static/common/datalink.js';
-import { buildMatrix, buildCityMatrix, percentTicks, disclosureArrows, ARROW_SLOT, matrixMeasures, FLOWN, labelMargin, textWidth, pointerReach, placeKey, fullYears, rankYearFrom, yearTick, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
+import { buildMatrix, buildCityMatrix, shareKey, amountKey, disclosureArrows, ARROW_SLOT, matrixMeasures, FLOWN, labelMargin, textWidth, pointerReach, CODE_LABELS, placeKey, fullYears, rankYearFrom, yearTick, axisLabel, measureFormat } from '/static/charts/src/matrix.js';
 import { airportTip, groupTip } from '/static/charts/src/labels.js';
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { attachPopover } from '/static/common/popover.js';
-import { formatCount, millionsAxis } from '/static/common/numbers.js';
+import { formatCount } from '/static/common/numbers.js';
 import { replaceSearch } from '/static/nav/src/state.js';
+import { parseSpan, yearDomain, siteYears, chartWidth, DEFAULT_SPAN } from '/static/charts/src/span.js';
 import { parseDir, setDir } from '/static/common/direction.js';
+import { airportsBase } from '/static/common/source.js';
 
 const origin = document.body.dataset.origin;
 // a city page (/airports/cities/<market>) draws the same matrix for all of a BTS city market's airports together, named by its town
@@ -28,8 +30,9 @@ const state = {
   group: pick('group', ['airport', 'city'], defaultGroup),
   year: null, // the year ranking the destinations, or null for all years; read from the address once the rows are in
   flown: pick('flown', FLOWN, 'ever'),
-  scale: pick('scale', ['absolute', 'year', 'busiest'], 'absolute'),
+  scale: pick('scale', ['absolute', 'year', 'busiest', 'row'], 'absolute'),
   open: (params.get('open') || '').split(',').filter(Boolean),
+  span: parseSpan(params.get('span')), // all years (the site's), or only those with data
 };
 let rows = [];
 let cities = new Map();
@@ -38,6 +41,8 @@ let marketOf = new Map(); // a city page's destinations: airport code -> its mar
 const far = { from: here, distances: new Map() }; // each other airport's distance from this one, for its hover text
 
 const ROW_PX = 20;
+// the years along the top: every year of the site's unless zoomed to those with data, as strings for the band scale
+const shownYears = (years) => yearDomain(years, { span: state.span, ...siteYears(document.body.dataset) }).map(String);
 const latestFullYear = Number(document.body.dataset.latestYear);
 const firstDataYear = Number(document.body.dataset.minYear);
 // which destinations are listed, judged by the data's first and last years, not the airport's own
@@ -56,8 +61,9 @@ function pushState() {
   if (state.flown !== 'ever') q.set('flown', state.flown);
   if (state.scale !== 'absolute') q.set('scale', state.scale);
   if (state.group === 'city' && state.open.length) q.set('open', state.open.join(','));
+  if (state.span !== DEFAULT_SPAN) q.set('span', state.span);
   const s = q.toString();
-  history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'service', 'n', 'group', 'rank', 'year', 'flown', 'scale', 'open'], s ? `?${s}` : '')}`);
+  history.replaceState(null, '', `${location.pathname}${replaceSearch(location.search, ['measure', 'service', 'n', 'group', 'rank', 'year', 'flown', 'scale', 'open', 'span'], s ? `?${s}` : '')}`);
 }
 
 function drawAirports() {
@@ -69,7 +75,7 @@ function drawAirports() {
     box.textContent = 'No routes to chart for this selection.';
     return;
   }
-  const years = res.years.map(String);
+  const years = shownYears(res.years);
   const labelEvery = years.length <= 15 ? 1 : 5;
   const data = res.cells.map((c) => ({
     ...c,
@@ -78,7 +84,7 @@ function drawAirports() {
     rows: cellRows(c),
     href: routeHref(c.dest, c.year),
   }));
-  const width = Math.min(box.clientWidth || 900, 1100);
+  const width = chartWidth(box);
   const marginLeft = 48;
   const chart = Plot.plot({
     width,
@@ -95,7 +101,7 @@ function drawAirports() {
       Plot.cell(data, { x: 'year', y: 'dest', fill: fillField(), href: 'href' }),
       Plot.cell(data, Plot.pointer({ x: 'year', y: 'dest', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, maxRadius: pointerReach({ width, marginLeft, years: years.length, rowPx: ROW_PX }) })),
       Plot.text(res.dests.map((d) => ({ dest: d, tip: airportTip(d, airportInfo, far), href: routeHref(d, rankYear()) })), {
-        y: 'dest', text: 'dest', title: 'tip', href: 'href', frameAnchor: 'left', textAnchor: 'end', dx: -8,
+        y: 'dest', text: 'dest', title: 'tip', href: 'href', frameAnchor: 'left', textAnchor: 'end', dx: -8, className: CODE_LABELS,
       }),
     ],
   });
@@ -108,10 +114,11 @@ function drawAirports() {
 // any; the route's heading leads on to the other airport, and its bars down to months
 // on a city page a city opens the city pair (which counts both ways), and an airport the city pair narrowed to it (?b=VNY),
 // with the year marked
+// on a European page a route is under /airports/europe (common/source.js)
 const routeHref = (dest, year = null) => {
   if (market) return cityHref(marketOf.get(dest), year, dest) || `/airports/${encodeURIComponent(dest)}`;
   const q = new URLSearchParams([...(dir ? [['dir', dir]] : []), ...(year === null ? [] : [['year', year]])]);
-  return `/airports/${encodeURIComponent(origin)}/${encodeURIComponent(dest)}${q.size ? `?${q}` : ''}`;
+  return `${airportsBase()}/${encodeURIComponent(origin)}/${encodeURIComponent(dest)}${q.size ? `?${q}` : ''}`;
 };
 function cityHref(other, year = null, airport = null) {
   if (!market || !other || !/^[0-9]{5}$/.test(other)) return null;
@@ -119,17 +126,18 @@ function cityHref(other, year = null, airport = null) {
   return `/airports/cities/${market}/${other}${q.size ? `?${q}` : ''}`;
 }
 const relative = () => state.scale !== 'absolute';
-const fillField = () => ({ absolute: 'value', year: 'share', busiest: 'peak' }[state.scale]);
+const fillField = () => ({ absolute: 'value', year: 'share', busiest: 'peak', row: 'rowPeak' }[state.scale]);
 const fmtPct = (s) => `${(s * 100).toFixed(s < 0.1 ? 1 : 0)}%`;
-const SCALE_LEGEND = () => ({ year: `Share of the year's ${unit()}`, busiest: `% of the year's top destination` });
+const SCALE_LEGEND = () => ({ year: `Share of the year's ${unit()}`, busiest: `% of the year's top destination`, row: `% of the row's best year` });
 const colourScale = (cells) => (relative()
-  ? { type: 'sqrt', scheme: 'YlOrRd', label: SCALE_LEGEND()[state.scale], tickFormat: percentTicks(Math.max(0, ...cells.map((c) => c[fillField()]))) }
-  : { type: 'sqrt', scheme: 'YlOrRd', ...millionsAxis(Math.max(0, ...cells.map((c) => c.value)), axisLabel(state.measure, MATRIX_MEASURES[state.measure])) });
+  ? shareKey(Math.max(0, ...cells.map((c) => c[fillField()])), SCALE_LEGEND()[state.scale])
+  : amountKey(Math.max(0, ...cells.map((c) => c.value)), axisLabel(state.measure, MATRIX_MEASURES[state.measure])));
 // a matrix cell's popover rows: the amount, and the share the colour shows when it shows one
 const cellRows = (c) => [
   { label: MATRIX_MEASURES[state.measure], value: measureFormat(state.measure, formatCount)(c.value) },
   ...(state.scale === 'year' ? [{ label: 'Share of the year', value: fmtPct(c.share) }] : []),
   ...(state.scale === 'busiest' ? [{ label: "Of the year's top", value: fmtPct(c.peak) }] : []),
+  ...(state.scale === 'row' ? [{ label: 'Of its best year', value: fmtPct(c.rowPeak) }] : []),
 ];
 const unit = () => MATRIX_MEASURES[state.measure].toLowerCase();
 
@@ -149,7 +157,7 @@ function drawCities() {
     return;
   }
   const byKey = new Map(res.rows.map((r) => [r.key, r]));
-  const years = res.years.map(String);
+  const years = shownYears(res.years);
   const labelEvery = years.length <= 15 ? 1 : 5;
   const data = res.cells.map((c) => {
     const row = byKey.get(c.row);
@@ -167,7 +175,7 @@ function drawCities() {
     href: r.kind === 'airport' ? routeHref(r.code, rankYear()) : cityHref(r.key, rankYear()) || `#toggle:${r.key}`, // ▸ still opens it
     tip: r.kind === 'airport' ? airportTip(r.code, airportInfo, far) : groupTip(r, airportInfo, far),
   }));
-  const width = Math.min(box.clientWidth || 900, 1200);
+  const width = chartWidth(box);
   const marginLeft = labelMargin(labels.map((l) => l.text), textWidth(box)) + ARROW_SLOT;
   const chart = Plot.plot({
     width,
@@ -217,6 +225,7 @@ function draw() {
     absolute: '',
     year: `Colour shows each destination's share of ${here}'s ${unit()} in that year, counting every destination (not just those listed), not the amount itself. A route can keep its colour while carrying more if the airport grew as fast. Hover over a cell for both.`,
     busiest: `Colour compares each cell with ${here}'s top ${state.group === 'city' ? 'city' : 'destination'} that year, the one with the most ${unit()}: the top one is 100%, one with half as many ${unit()} is 50%. Each year is judged on its own, so colours show how a destination ranked then, not how much it carried. Hover over a cell for both.`,
+    row: `Colour compares each cell with its own row's best year: that year is 100%, one with half as many ${unit()} is 50%. Each destination is judged on its own, so a small one is as dark at its peak as a big one, and the colours show when it grew or faded, not how big it is. Hover over a cell for both.`,
   }[state.scale];
   $('matrix-rank').value = state.year === null ? '' : String(state.year);
   $('flown-note').innerHTML = {
@@ -279,6 +288,8 @@ function fillControls() {
   $('matrix-n').value = String(state.n);
   $('matrix-group').value = state.group;
   $('matrix-flown').value = state.flown;
+  $('year-span').value = state.span;
+  $('year-span').addEventListener('change', (e) => { state.span = e.target.value; pushState(); draw(); });
   for (const radio of document.querySelectorAll('input[name="scale"]')) {
     radio.checked = radio.value === state.scale;
     radio.addEventListener('change', () => { state.scale = radio.value; pushState(); draw(); });

@@ -101,7 +101,7 @@ def test_a_countrys_trail_runs_through_the_countries(ds, db_path):
     html = get(ds, "/airports/countries/united-kingdom").text
     assert re.search(r'<li><a href="/airports">airports</a></li>\s*<li><a href="/airports/countries">countries</a></li>\s*'
                      r'<li aria-current="page">United Kingdom</li>', html)
-    assert '<a href="/airports/countries">All countries</a>' in html
+    assert re.search(r'<a href="/airports/countries"[^>]*>All countries</a>', html)  # country.js adds the sort to it, by its id
     assert '<strong aria-current="true">Airports</strong>' in html
 
 

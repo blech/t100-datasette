@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 import pytest
 
@@ -15,11 +16,19 @@ def test_page_renders_with_its_kind_and_assets(ds, path, kind):
     assert 'id="matrix"' in r.text and 'id="label-tip"' in r.text
 
 
-@pytest.mark.parametrize("path", ["/airlines/over-time", "/aircraft/over-time"])
-def test_settings_read_as_one_sentence(ds, path):
+def test_the_airlines_matrix_reads_the_query_that_has_each_member_airline():
+    from pathlib import Path
+    assert "query: 'carrier_member_by_year'" in Path("static/charts/rollup.js").read_text()
+
+
+@pytest.mark.parametrize("path, ids", [
+    ("/airlines/over-time", ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank", "matrix-order", "year-span"]),
+    ("/aircraft/over-time", ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank", "year-span"]),
+])
+def test_settings_read_as_one_sentence(ds, path, ids):
     html = get(ds, path).text
     sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', html, re.S).group(1)
-    assert re.findall(r'<select id="([^"]+)"', sentence) == ["matrix-measure", "matrix-kind", "matrix-service", "matrix-n", "matrix-rank"]
+    assert re.findall(r'<select id="([^"]+)"', sentence) == ids
     assert 'id="matrix-scale"' in html
 
 
@@ -107,12 +116,25 @@ def test_a_merged_group_lists_its_members_and_each_member_has_a_page_of_its_own(
     put(db_path, "carrier_group_year", [year("19790", 50, 2019), year("19386", 20, 2008)])
     group = get(ds, "/airlines/delta").text
     assert 'data-members="2"' in group and 'href="/airlines/19790"' in group and 'href="/airlines/19386"' in group
+    # the members are a sentence in the intro, each linked and with its years, not a section of their own
+    intro = re.search(r'<p class="intro">(.*?)</p>', group, re.S).group(1)
+    assert re.search(r'Counts together <a href="/airlines/19790"[^>]*>Delta Air Lines Inc\.</a> \(2019\) and <a href="/airlines/19386"[^>]*>Northwest Airlines Inc\.</a> \(2008\)\.', " ".join(intro.split())), intro
+    assert "Counted together" not in group
     assert 'id="th-airline"' in get(ds, "/airlines/delta/changes").text  # a merged group's changes say which member flew each route
     member = get(ds, "/airlines/19386")
     assert member.status_code == 200 and "Northwest Airlines Inc." in member.text and 'href="/airlines/delta"' in member.text
     assert 'data-airline="19386"' in member.text and 'data-group="delta"' in member.text and 'id="th-airline"' not in member.text
     assert get(ds, "/airlines/19386/globe").status_code == 200
     assert get(ds, "/airlines/00000").status_code == 404
+
+
+def test_only_a_group_of_several_airlines_can_be_split_by_airline(ds, db_path):
+    year = lambda airline, group, y: dict(year=y, group_id=group, group_name=group, airline_id=airline, domestic=1, service_class="F", deps=5, seats=0, passengers=0, freight=0)
+    put(db_path, "carrier_group_year", [year("19790", "delta", 2019), year("19386", "delta", 2008), year("20416", "20416", 2019)])
+    split = lambda path: re.search(r'<select id="al-split"[^>]*>(.*?)</select>', get(ds, path).text, re.S).group(1)
+    assert '<option value="airline">airline</option>' in split("/airlines/delta")
+    assert 'value="airline"' not in split("/airlines/19386")  # one member of the group
+    assert 'value="airline"' not in split("/airlines/20416")  # an airline on its own
 
 
 def test_aircraft_is_the_table_and_the_maker_chart_is_beside_it(ds):
@@ -148,11 +170,12 @@ def test_chart_pages_offer_a_year_span_and_know_the_full_range(ds, db_path):
     put(db_path, "family_year", [fam(2019, "Boeing 737", 1, "F", 1)])
     put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F",
                                              deps=4, seats=400, passengers=300, freight=0)])
-    for path, select in [("/aircraft/boeing-737", "fam-span"), ("/airports/SFO/LHR", "chart-span"), ("/airlines/delta", "al-span")]:
+    for path in ["/aircraft/boeing-737", "/airports/SFO/LHR", "/airlines/delta"]:
         html = get(ds, path).text
-        assert f'id="{select}"' in html, path
-        assert 'data-min-year="1990"' in html and 'data-max-year="2025"' in html, path
-        assert 'value="flown"' in html and 'value="all"' in html, path
+        assert 'data-span-min="1990"' in html and 'data-span-max="2025"' in html, path
+        select = re.search(r'<select id="year-span"[^>]*>(.*?)</select>', html, re.S)
+        assert select, path
+        assert re.findall(r'<option value="([^"]+)"', select.group(1)) == ["all", "flown"], path  # all years first, the default
 
 
 def test_the_aircraft_table_offers_a_limit_and_an_all_years_choice(ds):
@@ -269,3 +292,39 @@ def test_airline_routes_and_changes_can_split_each_direction(ds, db_path):
 def delta(db_path):
     put(db_path, "carrier_group", [dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines Inc.")])
     put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F", deps=4, seats=400, passengers=300, freight=0)])
+
+
+def test_the_mergers_page_charts_the_airlines_that_merged(ds):
+    r = get(ds, "/airlines/mergers")
+    assert r.status_code == 200
+    html = r.text
+    assert 'id="passenger-chart"' in html and 'id="group-charts"' in html
+    assert re.search(r'<script type="module" src="[^"]*charts/mergers[^"]*\.js"', html)
+    assert 'data-min-year="' in html and 'data-max-year="' in html
+    assert '<li aria-current="page">mergers</li>' in html
+    assert 'href="/airlines/over-time"' in html
+
+
+
+def test_the_order_menu_does_not_take_over_the_ranked_by_handlers():
+    # the `else if (kind === 'citypair')` / `else` handlers belong to `if (!byYear)`: they must follow the line binding the rank menu,
+    # or every page without an order menu would refetch the routes with a year of NaN whenever "ranked by" changed
+    lines = [line.strip() for line in Path("static/charts/rollup.js").read_text().splitlines()]
+    at = lines.index("else if (kind === 'citypair') {")
+    assert lines[at - 1] == "if (!byYear) bind('matrix-rank', 'rank');"
+
+
+@pytest.mark.parametrize("path", ["/airports/over-time", "/airports/routes", "/airlines/over-time", "/aircraft/over-time",
+                                  "/airlines/delta/routes", "/airlines/delta/aircraft"])
+def test_every_matrix_offers_the_year_span(ds, db_path, path):
+    put(db_path, "carrier_group_year", [dict(year=2019, airline_id="19790", group_id="delta", group_name="Delta", domestic=1, service_class="F",
+                                             deps=4, seats=400, passengers=300, freight=0)])
+    html = get(ds, path).text
+    assert 'id="year-span"' in html and 'data-span-min="1990"' in html, path
+
+
+@pytest.mark.parametrize("path", ["/aircraft/makers", "/aircraft/groups"])
+def test_makers_and_engines_offer_the_year_span(ds, path):
+    html = get(ds, path).text
+    sentence = re.search(r'<p class="chart-sentence">(.*?)</p>', html, re.S).group(1)
+    assert re.findall(r'<select id="([^"]+)"', sentence)[-1] == "year-span", path  # the last choice in its sentence

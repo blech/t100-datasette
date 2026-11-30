@@ -1,6 +1,7 @@
 """Build helpers for the T-100 database: schema, indexes, view, coordinate overrides."""
 import collections
 import csv
+import math
 import re
 import sqlite3
 from pathlib import Path
@@ -57,6 +58,32 @@ _LOOKUP_INDEXES = [
     ("idx_airport_market_market", "airport_market", "market_id"),
 ]
 
+# the routes matrix's tables, also built in t_avia.db by build_t_avia.py (from its pair_year), so kept apart
+# the header search's table, here and in t_avia.db (build_t_avia.write_search), which /-/search.json reads both of
+SEARCH_INDEX_SCHEMA = """-- One row per airport, airline, aircraft family and aircraft the header search can open: its page (href), what to show (label, hint), the lowercase words it is found by (terms), its exact code if it has one and its size (rank), by rebuild_search_index()
+CREATE TABLE IF NOT EXISTS "search_index" (
+   [kind] TEXT, [href] TEXT, [label] TEXT, [hint] TEXT, [terms] TEXT, [code] TEXT, [rank] INTEGER,
+   PRIMARY KEY ([kind], [href])
+) WITHOUT ROWID;
+"""
+
+TOP_ROUTE_SCHEMA = """
+-- The airport pairs (a before b, both directions) the routes matrix can list, by year, by rebuild_top_route_year(): any pair in
+-- the top TOP_ROUTES for its service and distance band by some measure, in some year or over all years, with its best rank by
+-- any measure that year (year_rank) and over all years (overall_rank)
+CREATE TABLE IF NOT EXISTS "top_route_year" (
+   [a] TEXT, [b] TEXT, [year] INTEGER, [service] TEXT, [distance] INTEGER, [band] INTEGER,
+   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER, [year_rank] INTEGER, [overall_rank] INTEGER,
+   PRIMARY KEY ([a], [b], [year])
+) WITHOUT ROWID;
+-- Every airport pair's totals by year, service and distance band, for the routes matrix's shares of a year, by rebuild_top_route_year()
+CREATE TABLE IF NOT EXISTS "route_band_year" (
+   [year] INTEGER, [service] TEXT, [band] INTEGER,
+   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
+   PRIMARY KEY ([year], [service], [band])
+) WITHOUT ROWID;
+"""
+
 _LOOKUP_TABLES = """
 CREATE TABLE IF NOT EXISTS "carriers" (
    [airline_id] TEXT, [carrier] TEXT, [carrier_entity] TEXT, [name] TEXT,
@@ -94,9 +121,9 @@ CREATE TABLE IF NOT EXISTS "type_year" (
    [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
    PRIMARY KEY ([year], [aircraft_type], [domestic], [service_class])
 ) WITHOUT ROWID;
--- Merger-aware carrier groups (data/carrier_groups.csv; unlisted airlines are their own group), by rebuild_carrier_groups()
+-- Merger-aware carrier groups (data/carrier_groups.csv; unlisted airlines are their own group) with the names people know airlines by (data/carrier_names.csv), by rebuild_carrier_groups()
 CREATE TABLE IF NOT EXISTS "carrier_group" (
-   [airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT
+   [airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT, [airline_brand] TEXT, [group_includes] TEXT, [group_kind] TEXT
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "carrier_group_year" (
    [year] INTEGER, [group_id] TEXT, [group_name] TEXT, [airline_id] TEXT, [domestic] INTEGER, [service_class] TEXT,
@@ -148,26 +175,13 @@ CREATE TABLE IF NOT EXISTS "route_year_totals" (
    [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
    PRIMARY KEY ([year], [origin], [dest])
 ) WITHOUT ROWID;
--- Each airport pair's distance in miles (a before b, both directions), as BTS gives it in the last year flown, by rebuild_pair_distance()
+-- Each airport pair's distance in miles (a before b, both directions), as BTS gives it in the last year flown, and the
+-- great-circle distance between the airports' coordinates (gc_distance, empty when either has none), by rebuild_pair_distance()
 CREATE TABLE IF NOT EXISTS "pair_distance" (
-   [a] TEXT, [b] TEXT, [distance] INTEGER,
+   [a] TEXT, [b] TEXT, [distance] INTEGER, [gc_distance] INTEGER,
    PRIMARY KEY ([a], [b])
 ) WITHOUT ROWID;
--- The airport pairs (a before b, both directions) the routes matrix can list, by year, by rebuild_top_route_year(): any pair in
--- the top TOP_ROUTES for its service and distance band by some measure, in some year or over all years, with its best rank by
--- any measure that year (year_rank) and over all years (overall_rank)
-CREATE TABLE IF NOT EXISTS "top_route_year" (
-   [a] TEXT, [b] TEXT, [year] INTEGER, [service] TEXT, [distance] INTEGER, [band] INTEGER,
-   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER, [year_rank] INTEGER, [overall_rank] INTEGER,
-   PRIMARY KEY ([a], [b], [year])
-) WITHOUT ROWID;
--- Every airport pair's totals by year, service and distance band, for the routes matrix's shares of a year, by rebuild_top_route_year()
-CREATE TABLE IF NOT EXISTS "route_band_year" (
-   [year] INTEGER, [service] TEXT, [band] INTEGER,
-   [deps] INTEGER, [seats] INTEGER, [passengers] INTEGER, [freight] INTEGER,
-   PRIMARY KEY ([year], [service], [band])
-) WITHOUT ROWID;
--- Each BTS city market's name ("San Francisco, CA" for SFO, OAK and SJC's): its busiest airport's city in its latest year; an
+""" + TOP_ROUTE_SCHEMA + """-- Each BTS city market's name ("San Francisco, CA" for SFO, OAK and SJC's): its busiest airport's city in its latest year; an
 -- airport with no market is a market of its own, "solo:" and its code. By rebuild_top_market_year()
 CREATE TABLE IF NOT EXISTS "market_name" (
    [market_id] TEXT PRIMARY KEY, [name] TEXT
@@ -193,12 +207,7 @@ CREATE TABLE IF NOT EXISTS "airport_names" (
 CREATE TABLE IF NOT EXISTS "airport_market" (
    [code] TEXT PRIMARY KEY, [market_id] TEXT
 ) WITHOUT ROWID;
--- One row per airport, airline, aircraft family and aircraft the header search can open: its page (href), what to show (label, hint), the lowercase words it is found by (terms), its exact code if it has one and its size (rank), by rebuild_search_index()
-CREATE TABLE IF NOT EXISTS "search_index" (
-   [kind] TEXT, [href] TEXT, [label] TEXT, [hint] TEXT, [terms] TEXT, [code] TEXT, [rank] INTEGER,
-   PRIMARY KEY ([kind], [href])
-) WITHOUT ROWID;
-"""
+""" + SEARCH_INDEX_SCHEMA
 
 
 def _segment_ddl(table):
@@ -216,8 +225,8 @@ def _view_sql():
 
 
 # derived tables that gained a column: an older copy is dropped (it is only ever rebuilt data) so the rebuild recreates it
-_ADDED_COLUMNS = [("carrier_group", "airline_name"), ("carrier_group_year", "airline_id"), ("aircraft_carrier_year", "airline_id"),
-                  ("top_route_year", "year_rank")]
+_ADDED_COLUMNS = [("carrier_group", "airline_name"), ("carrier_group", "airline_brand"), ("carrier_group", "group_includes"), ("carrier_group", "group_kind"), ("carrier_group_year", "airline_id"), ("aircraft_carrier_year", "airline_id"),
+                  ("top_route_year", "year_rank"), ("pair_distance", "gc_distance")]
 
 
 def drop_outdated_derived_tables(conn: sqlite3.Connection) -> list:
@@ -411,22 +420,54 @@ def rebuild_type_year(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM type_year").fetchone()[0]
 
 
-def rebuild_carrier_groups(conn: sqlite3.Connection, groups_path=None) -> int:
-    """Map every airline_id to a merger-aware group. data/carrier_groups.csv lists the mainline mergers; every other airline is its own group."""
+def group_problems(rows) -> list:
+    """Rows of carrier_groups.csv -> what's wrong with them: a group whose rows disagree on its name, what it includes or its kind
+    (the pages read these from any one row), or a kind that isn't merger or same-airline."""
+    seen, problems = {}, []
+    for r in rows:
+        values = (r["group_name"], r.get("includes") or "", (r.get("kind") or "merger").strip())
+        if values[2] not in ("merger", "same-airline"):
+            problems.append(f"{r['airline_id']}: kind must be merger or same-airline, not {values[2]}")
+        first = seen.setdefault(r["group_id"], (r["airline_id"], values))
+        if first[1] != values:
+            problems.append(f"group {r['group_id']}: airline {r['airline_id']} differs from {first[0]} in its name, includes or kind")
+    return problems
+
+
+def rebuild_carrier_groups(conn: sqlite3.Connection, groups_path=None, names_path=None) -> int:
+    """Map every airline_id to a merger-aware group and a display name.
+
+    data/carrier_groups.csv lists the mainline mergers (group_name, and `includes`, what the group counts together); every other airline is its own group.
+    data/carrier_names.csv gives airlines the names people know them by (`name`, and `brand`, the short label for charts); an airline it doesn't list,
+    or lists without a name, keeps the name BTS gives it."""
     create_schema(conn)
-    with open(groups_path or DATA_DIR / "carrier_groups.csv", newline="") as f:
-        listed = {r["airline_id"]: (r["group_id"], r["group_name"]) for r in csv.DictReader(f)}
-    numeric = sorted({g for g, _ in listed.values() if g.isdigit()})
+    with open(groups_path or DATA_DIR / "carrier_groups.csv", newline="", encoding="utf-8") as f:
+        group_rows = list(csv.DictReader(f))
+    problems = group_problems(group_rows)
+    if problems:
+        raise ValueError("carrier_groups.csv: " + "; ".join(problems))
+    listed = {r["airline_id"]: (r["group_id"], r["group_name"], r.get("includes") or "", (r.get("kind") or "merger").strip()) for r in group_rows}
+    numeric = sorted({v[0] for v in listed.values() if v[0].isdigit()})
     if numeric:
         # /airlines/<id> serves both merged groups and single airlines (by their numeric airline id), so a group's id must be a word
         raise ValueError(f"group ids in carrier_groups.csv must not be numbers: {', '.join(numeric)}")
+    names_file = Path(names_path or DATA_DIR / "carrier_names.csv")
+    named = {}
+    if names_file.exists():
+        with open(names_file, newline="", encoding="utf-8") as f:
+            named = {r["airline_id"]: (r.get("name") or "", r.get("brand") or "") for r in csv.DictReader(f)}
     airlines = conn.execute(
         "SELECT airline_id, MIN(unique_carrier_name) FROM carriers WHERE airline_id IS NOT NULL GROUP BY airline_id"
     ).fetchall()
-    rows = [(a, *listed.get(a, (a, name)), name) for a, name in airlines]
+    rows = []
+    for airline_id, bts_name in airlines:
+        name, brand = named.get(airline_id, ("", ""))
+        name = name or bts_name
+        group_id, group_name, includes, kind = listed.get(airline_id, (airline_id, name, "", "merger"))
+        rows.append((airline_id, group_id, group_name, name, brand or name, includes, kind))
     with conn:
         conn.execute("DELETE FROM carrier_group")
-        conn.executemany("INSERT INTO carrier_group VALUES (?, ?, ?, ?)", rows)
+        conn.executemany("INSERT INTO carrier_group VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
     return len(rows)
 
 
@@ -562,15 +603,41 @@ def rebuild_route_year_totals(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM route_year_totals").fetchone()[0]
 
 
-def rebuild_pair_distance(conn: sqlite3.Connection) -> int:
+EARTH_RADIUS_MILES = 3958.8
+
+
+def great_circle_miles(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """The great-circle (haversine) distance between two points, in statute miles."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * EARTH_RADIUS_MILES * math.asin(math.sqrt(h))
+
+
+def airport_coordinates(conn: sqlite3.Connection) -> dict:
+    """Each airport code's (latitude, longitude), as the airports canned query gives them: airport_overrides first, then
+    openflights_airports by IATA code (the lowest id where a code is there twice)."""
+    coords = {}
+    for code, lat, lon in conn.execute(
+            "SELECT iata_code, latitude, longitude FROM openflights_airports WHERE iata_code IS NOT NULL AND iata_code NOT IN ('', '\\N') "
+            "AND latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY id DESC"):
+        coords[code] = (lat, lon)
+    for code, lat, lon in conn.execute("SELECT code, latitude, longitude FROM airport_overrides WHERE latitude IS NOT NULL AND longitude IS NOT NULL"):
+        coords[code] = (lat, lon)
+    return coords
+
+
+def rebuild_pair_distance(conn: sqlite3.Connection, require_coordinates: bool = False) -> int:
     """Recompute pair_distance: each airport pair's distance, both directions together. BTS gives a distance on every segment;
-    a pair's can change when an airport moves (Denver in 1995 kept its code), so the last year flown gives it."""
+    a pair's can change when an airport moves (Denver in 1995 kept its code), so the last year flown gives it. gc_distance is the
+    great-circle distance between the airports' coordinates, to check BTS's by; require_coordinates (a full rebuild) refuses to
+    leave it empty everywhere because the coordinate tables aren't loaded."""
     create_schema(conn)
+    coords = airport_coordinates(conn)
     with conn:
         conn.execute("DELETE FROM pair_distance")
         conn.execute(
             """
-            INSERT INTO pair_distance
+            INSERT INTO pair_distance (a, b, distance)
             SELECT a, b, distance FROM (
               SELECT a, b, distance, ROW_NUMBER() OVER (PARTITION BY a, b ORDER BY year DESC) AS latest
               FROM (SELECT MIN(origin, dest) AS a, MAX(origin, dest) AS b, year, MAX(distance) AS distance
@@ -578,6 +645,11 @@ def rebuild_pair_distance(conn: sqlite3.Connection) -> int:
             ) WHERE latest = 1
             """
         )
+        pairs = conn.execute("SELECT a, b FROM pair_distance").fetchall()
+        if require_coordinates and pairs and not coords:
+            raise RuntimeError("pair_distance needs openflights_airports / airport_overrides loaded")
+        conn.executemany("UPDATE pair_distance SET gc_distance = ? WHERE a = ? AND b = ?",
+                         [(round(great_circle_miles(*coords[a], *coords[b])), a, b) for a, b in pairs if a in coords and b in coords])
     return conn.execute("SELECT COUNT(*) FROM pair_distance").fetchone()[0]
 
 
@@ -586,15 +658,23 @@ TOP_ROUTES = 50
 _MEASURES = ("deps", "seats", "passengers", "freight")
 
 
-def rebuild_top_route_year(conn: sqlite3.Connection) -> int:
+def rebuild_top_route_year(conn: sqlite3.Connection, pairs_sql: str | None = None) -> int:
     """Recompute top_route_year and route_band_year from route_year_totals and pair_distance (rebuild those first).
+    pairs_sql, for another database's pairs (t_avia's pair_year), gives one row per pair and year (a before b) as
+    a, b, year, service, deps, seats, passengers, freight; then this database's schema isn't created here.
 
     The routes matrix ranks its rows in the browser, by any measure, for one service and distance band, over all years or in
     one. Ranking every pair there would mean sending all 100,000 or so; instead a pair is kept when it is in the top TOP_ROUTES
     of its service and band by some measure, in some year or over all years, with its best rank in each year (year_rank) and
     over all years (overall_rank), so top_routes_by_year can send only the pairs that could be on the list for the year asked.
     route_band_year has every pair's totals, so a share of the year counts all of them, not just those kept."""
-    create_schema(conn)
+    if pairs_sql is None:
+        create_schema(conn)
+        pairs_sql = """
+                  SELECT MIN(origin, dest) AS a, MAX(origin, dest) AS b, year,
+                    CASE WHEN SUM(domestic_deps) * 2 > SUM(deps) THEN 'domestic' ELSE 'international' END AS service,
+                    SUM(deps) AS deps, SUM(seats) AS seats, SUM(passengers) AS passengers, SUM(freight) AS freight
+                  FROM route_year_totals WHERE origin != dest GROUP BY 1, 2, 3"""
     band = _BAND_SQL.replace("distance", "d.distance")
     ranks = lambda partition: ", ".join(
         f"ROW_NUMBER() OVER (PARTITION BY {partition} ORDER BY {m} DESC) AS by_{m}" for m in _MEASURES)
@@ -610,11 +690,7 @@ def rebuild_top_route_year(conn: sqlite3.Connection) -> int:
             CREATE TEMP TABLE pair_year AS
             SELECT a, b, year, service, distance, band, deps, seats, passengers, freight, {best} AS year_rank FROM (
               SELECT *, {ranks("year, service, band")} FROM (
-                SELECT y.*, d.distance, {band} AS band FROM (
-                  SELECT MIN(origin, dest) AS a, MAX(origin, dest) AS b, year,
-                    CASE WHEN SUM(domestic_deps) * 2 > SUM(deps) THEN 'domestic' ELSE 'international' END AS service,
-                    SUM(deps) AS deps, SUM(seats) AS seats, SUM(passengers) AS passengers, SUM(freight) AS freight
-                  FROM route_year_totals WHERE origin != dest GROUP BY 1, 2, 3
+                SELECT y.*, d.distance, {band} AS band FROM ({pairs_sql}
                 ) AS y LEFT JOIN pair_distance AS d ON d.a = y.a AND d.b = y.b))
             """
         )
@@ -858,6 +934,8 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
     codes = {}
     for airline_id, code in conn.execute("SELECT airline_id, MIN(unique_carrier) FROM carriers WHERE unique_carrier <> '' GROUP BY airline_id"):
         codes[airline_id] = code
+    # BTS names ("... dba Mokulele Airlines"): the display names don't carry them, but the box still finds airlines by them
+    bts_names = dict(conn.execute("SELECT airline_id, MIN(unique_carrier_name) FROM carriers WHERE airline_id IS NOT NULL GROUP BY airline_id"))
     members = {}
     for group_id, airline_id, deps in conn.execute("SELECT group_id, airline_id, SUM(deps) FROM carrier_group_year GROUP BY group_id, airline_id"):
         members.setdefault(group_id, []).append((deps or 0, airline_id))
@@ -866,7 +944,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
     ).fetchall():
         # every member's code finds the group, but its own code is its busiest member's (United is UA, not Continental's CO)
         member_codes = [codes[a] for _, a in sorted(members.get(group_id, []), reverse=True) if codes.get(a)]
-        rows.append(("airline", f"/airlines/{group_id}", name, _years(first, last), _words(name, *member_codes), member_codes[0] if member_codes else "", size))
+        rows.append(("airline", f"/airlines/{group_id}", name, _years(first, last), _words(name, *[bts_names.get(a) for _, a in members.get(group_id, [])], *member_codes), member_codes[0] if member_codes else "", size))
     for airline_id, name, parent, first, last, size in conn.execute(
         """
         SELECT d.airline_id, COALESCE(g.airline_name, d.group_name), d.group_name, MIN(d.year), MAX(d.year), SUM(d.deps)
@@ -877,7 +955,7 @@ def rebuild_search_index(conn: sqlite3.Connection) -> int:
         """
     ).fetchall():
         code = codes.get(airline_id, "")
-        rows.append(("airline", f"/airlines/{airline_id}", name, f"{_years(first, last)} \u00b7 part of {parent}", _words(name, parent, code), code, size))
+        rows.append(("airline", f"/airlines/{airline_id}", name, f"{_years(first, last)} \u00b7 part of {parent}", _words(name, parent, bts_names.get(airline_id), code), code, size))
 
     families = {}
     types = []
@@ -928,7 +1006,7 @@ def rebuild_derived_tables(conn: sqlite3.Connection) -> dict:
         "family_detail_year": rebuild_family_detail_year(conn),
         "aircraft_carrier_year": rebuild_aircraft_carrier_year(conn),
         "route_year_totals": rebuild_route_year_totals(conn),
-        "pair_distance": rebuild_pair_distance(conn),
+        "pair_distance": rebuild_pair_distance(conn, require_coordinates=True),
         "top_route_year": rebuild_top_route_year(conn),
         "airport_dir_year": rebuild_airport_dir_year(conn),
         "airport_carrier_dir_year": rebuild_airport_carrier_dir_year(conn),

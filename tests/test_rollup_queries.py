@@ -33,6 +33,35 @@ def test_carrier_group_by_year_keeps_the_group_name(ds, db_path):
     assert (row["group_id"], row["group_name"], row["kind"], row["passengers"]) == ("DL", "Delta", "passenger", 300)
 
 
+def member(year, airline_id, group_id, passengers):
+    return dict(year=year, airline_id=airline_id, group_id=group_id, group_name=group_id.title(), domestic=1, service_class="F",
+                deps=4, seats=400, passengers=passengers, freight=0)
+
+
+def test_carrier_member_by_year_keeps_each_member_of_a_group(ds, db_path):
+    put(db_path, "carrier_group_year", [member(2005, "19790", "delta", 300), member(2005, "19386", "delta", 100)])
+    put(db_path, "carrier_group", [dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines Inc."),
+                                   dict(airline_id="19386", group_id="delta", group_name="Delta", airline_name="Northwest Airlines Inc.")])
+    rows = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects")["rows"]
+    assert len(rows) == 2
+    assert {(r["airline_id"], r["airline_name"], r["group_id"], r["passengers"]) for r in rows} == {
+        ("19790", "Delta Air Lines Inc.", "delta", 300), ("19386", "Northwest Airlines Inc.", "delta", 100)}
+
+
+def test_carrier_member_by_year_takes_one_group_or_every_group(ds, db_path):
+    put(db_path, "carrier_group_year", [member(2005, "19790", "delta", 300), member(2005, "19386", "delta", 100), member(2005, "99999", "solo", 5)])
+    one = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects&group=delta")["rows"]
+    assert sorted(r["airline_id"] for r in one) == ["19386", "19790"]
+    every = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects&group=")["rows"]
+    assert len(every) == 3
+
+
+def test_carrier_member_by_year_names_an_airline_with_no_group_row_after_its_group(ds, db_path):
+    put(db_path, "carrier_group_year", [member(2005, "99999", "solo", 5)])
+    row = get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects")["rows"][0]
+    assert (row["airline_name"], row["service"], row["kind"]) == ("Solo", "domestic", "passenger")
+
+
 def test_engines_by_year_keeps_the_distance_band(ds, db_path):
     put(db_path, "aircraft_group_band_year", [dict(year=2019, aircraft_group="6", distance_band=3000, domestic=0, service_class="F",
                                                    deps=7, seats=700, passengers=500, freight=0)])
@@ -463,3 +492,11 @@ def test_carrier_routes_gone_counts_both_directions_together_or_each_as_flown(ds
     gone = lambda each: sorted((r["origin"], r["dest"], r["year"]) for r in get_json(ds, f"/t100/carrier_routes_gone.json?_shape=objects&group=dl&airline=&a=2015&b=2019&min=12&each={each}")["rows"])
     assert gone("") == []  # the pair is still flown in 2019, the other way
     assert gone("each") == [("SFO", "SEA", 2015)]  # SFO to SEA is not
+
+
+def test_carrier_member_by_year_returns_the_stored_brand(ds, db_path):
+    put(db_path, "carrier_group_year", [member(2005, "19790", "delta", 300), member(2005, "99999", "solo", 5)])
+    put(db_path, "carrier_group", [dict(airline_id="19790", group_id="delta", group_name="Delta", airline_name="Delta Air Lines", airline_brand="Delta")])
+    rows = {r["airline_id"]: r for r in get_json(ds, "/t100/carrier_member_by_year.json?_shape=objects")["rows"]}
+    assert (rows["19790"]["airline_name"], rows["19790"]["airline_brand"]) == ("Delta Air Lines", "Delta")
+    assert rows["99999"]["airline_brand"] == "Solo"   # no carrier_group row: its group's name, as airline_name

@@ -50,7 +50,7 @@ CREATE TABLE "airport_overrides" (
 );
 
 CREATE TABLE "carrier_group" (
-   [airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT
+   [airline_id] TEXT PRIMARY KEY, [group_id] TEXT, [group_name] TEXT, [airline_name] TEXT, [airline_brand] TEXT, [group_includes] TEXT, [group_kind] TEXT
 ) WITHOUT ROWID;
 
 CREATE TABLE "carrier_group_year" (
@@ -102,7 +102,7 @@ CREATE TABLE "openflights_airports" (
 );
 
 CREATE TABLE "pair_distance" (
-   [a] TEXT, [b] TEXT, [distance] INTEGER,
+   [a] TEXT, [b] TEXT, [distance] INTEGER, [gc_distance] INTEGER,
    PRIMARY KEY ([a], [b])
 ) WITHOUT ROWID;
 
