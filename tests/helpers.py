@@ -44,6 +44,12 @@ def rebuild_airport_rollups(db_path):
     conn.close()
 
 
+def file_airports(db_path, codes=("ATL", "JFK", "LAX", "LHR", "SFO", "SJU")):
+    """Put airports in the data with no flights performed, so their pages exist (an airport not in the data is a 404). The year, 1989,
+    is before any test's own rows."""
+    _insert(db_path, "airport_dir_year", [dict(year=1989, airport=c, deps=0, arrs=0) for c in codes])
+
+
 def _dir_columns(r):
     """An old one-way rollup row's figures as departures, with any arrivals the row also gives (arrs, seats_in, ...)."""
     return dict(deps=r.get("deps", 0), arrs=r.get("arrs", 0), seats_out=r.get("seats", 0), seats_in=r.get("seats_in", 0),

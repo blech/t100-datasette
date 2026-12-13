@@ -1,6 +1,6 @@
 import pytest
 
-from tests.helpers import add_segments, get, make_datasette
+from tests.helpers import add_segments, file_airports, get, make_datasette
 from tests.test_routes_by_year import seg
 
 TABLES = ["t100_domestic", "t100_international", "family_year", "openflights_airports", "aircraft_group_band_year"]
@@ -10,6 +10,7 @@ TABLES = ["t100_domestic", "t100_international", "family_year", "openflights_air
 def ds(db_path, monkeypatch):
     monkeypatch.setenv("T100_GUARD", "1")  # serve_public.sh sets it; a local server leaves the guard off
     add_segments(db_path, "t100_international", [seg("ATL", "LHR", 2019, 12, 2000)])
+    file_airports(db_path)
     return make_datasette(db_path)
 
 

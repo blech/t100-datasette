@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from tests.helpers import _insert, add_airports, add_overrides, get
+from tests.helpers import _insert, add_airports, add_overrides, file_airports, get
 
 # every airport page heads itself the same way: the code and the page, then the airport's name and its city beneath
 PAGES = [("/airports/SFO", "SFO: over time"), ("/airports/SFO/destinations", "SFO: destinations over time"),
@@ -48,16 +48,19 @@ def test_without_a_bts_name_the_city_and_country_stand_in(ds, db_path):
 
 
 def test_an_override_names_the_airport(ds, db_path):
+    file_airports(db_path, ["XXA"])
     add_overrides(db_path, [dict(code="XXA", name="Override Field", city="Somewhere", country="United States", latitude=1, longitude=2)])
     assert subtitle(get(ds, "/airports/XXA").text) == "Override Field · Somewhere, United States"
 
 
 def test_with_only_a_city_the_city_alone(ds, db_path):
+    file_airports(db_path, ["ZZZ"])
     _insert(db_path, "airport_names", [dict(code="ZZZ", name="Nowhere, NV")])
     assert subtitle(get(ds, "/airports/ZZZ/changes").text) == "Nowhere, NV"
 
 
-def test_an_unknown_airport_has_no_subtitle(ds):
+def test_an_airport_without_a_name_has_no_subtitle(ds, db_path):
+    file_airports(db_path, ["QQQ"])
     assert subtitle(get(ds, "/airports/QQQ/destinations").text) == ""
 
 
@@ -92,7 +95,8 @@ def test_a_route_names_both_its_airports(ds, db_path, path):
     assert re.search(r'id="title">(?:[^<]|<a [^>]*>[^<]*</a>)*</h1>\s*<p[^>]*id="subtitle"', html), path
 
 
-def test_an_unknown_end_of_a_route_is_its_code(ds, db_path):
+def test_an_end_of_a_route_without_a_name_is_its_code(ds, db_path):
+    file_airports(db_path, ["QQQ"])
     sfo(db_path)
     assert subtitle(get(ds, "/airports/SFO/QQQ?dir=out").text) == "San Francisco International Airport · San Francisco, CA → QQQ"
 

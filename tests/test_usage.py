@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from plugins.t100_usage import DailySalt, classify, log_kind, referrer_host, route_pattern, visit_line, visit_token
-from tests.helpers import add_segments, make_datasette
+from tests.helpers import add_segments, file_airports, make_datasette
 from tests.test_routes_by_year import seg
 
 FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:130.0) Gecko/20100101 Firefox/130.0"
@@ -137,6 +137,7 @@ def fetch(ds, path, headers=None):
 @pytest.fixture
 def site(db_path):
     add_segments(db_path, "t100_international", [seg("ATL", "LHR", 2019, 12, 2000)])
+    file_airports(db_path)
     return db_path
 
 

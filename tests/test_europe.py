@@ -10,7 +10,7 @@ from datasette.app import Datasette
 
 import build_t_avia as b
 from plugins.t100_globe import section_of, views_for
-from tests.helpers import ROOT, get
+from tests.helpers import ROOT, file_airports, get
 
 
 # --- the loader
@@ -267,6 +267,17 @@ def test_a_t100_airport_abroad_links_to_its_european_pages_only_when_there_are_s
     assert asyncio.run(europe_link(both, "LHR")) == {"europe_href": "/airports/europe/LHR", "europe_uk": True}
     assert asyncio.run(europe_link(both, "DXB")) == {}
     assert asyncio.run(europe_link(ds, "LHR")) == {}  # no t_avia database
+
+
+@pytest.mark.parametrize("view", ["", "/destinations", "/distances", "/changes", "/globe"])
+def test_an_airport_only_in_the_european_data_goes_to_its_pages_there(both, view):
+    r = get(both, f"/airports/cdg{view}?theme=dark")
+    assert r.status_code == 302 and r.headers["location"] == f"/airports/europe/CDG{view}?theme=dark"
+
+
+def test_an_airport_that_doesnt_report_there_either_is_404(both, ds):
+    assert get(both, "/airports/DXB").status_code == 404
+    assert get(ds, "/airports/CDG").status_code == 404  # no t_avia database
 
 
 def test_a_route_has_its_page_from_the_origins_report(both):
@@ -606,7 +617,8 @@ def test_the_maps_info_popover_keeps_the_whole_note(both):
     assert "not T-100's" in info and "Passengers are those carried" in info
 
 
-def test_a_european_airports_direction_follows_its_split(both):
+def test_a_european_airports_direction_follows_its_split(both, db_path):
+    file_airports(db_path)
     r = get(both, "/airports/europe/LHR").text
     assert "<label>Direction" not in r
     sentence = r[r.index('id="ap-split"'):]

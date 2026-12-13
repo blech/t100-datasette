@@ -96,11 +96,36 @@ def test_first_and_last_years_come_from_the_airports_totals(ds, db_path):
         assert 'data-first-year="1995"' in html and 'data-last-year="2025"' in html, path
 
 
-def test_an_airport_with_no_flights_still_renders_each_page(ds):
-    for path in ("/airports/ZZZ", "/airports/ZZZ/destinations", "/airports/ZZZ/changes"):
-        r = get(ds, path)
-        assert r.status_code == 200, path
-    assert 'data-first-year=""' in get(ds, "/airports/ZZZ").text and 'data-last-year=""' in get(ds, "/airports/ZZZ/changes").text
+AIRPORT_VIEWS = ("", "/destinations", "/distances", "/changes", "/globe")
+
+
+def test_an_airport_filed_with_no_flights_still_renders_each_page(ds, db_path):
+    put(db_path, "airport_dir_year", [dict(year=1997, airport="BMO", deps=0, arrs=0)])  # Bhamo: in the data, with nothing performed
+    for view in AIRPORT_VIEWS:
+        assert get(ds, f"/airports/BMO{view}").status_code == 200, view
+    assert 'data-first-year=""' in get(ds, "/airports/BMO").text and 'data-last-year=""' in get(ds, "/airports/BMO/changes").text
+
+
+@pytest.mark.parametrize("view", AIRPORT_VIEWS)
+def test_an_airport_not_in_the_data_is_404(ds, view):
+    r = get(ds, f"/airports/zzz{view}")
+    assert r.status_code == 404
+    assert "No flights to or from ZZZ in the T-100 data" in r.text
+
+
+def test_an_airport_not_in_the_data_is_404_before_its_old_settings_redirect(ds):
+    assert get(ds, "/airports/ZZZ?n=50").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/airports/SFO/ZZZ", "/airports/ZZZ/SFO", "/airports/SFO/ZZZ/2019", "/airports/SFO/ZZZ/table"])
+def test_a_route_with_an_end_not_in_the_data_is_404(ds, path):
+    r = get(ds, path)
+    assert r.status_code == 404
+    assert "No flights to or from ZZZ in the T-100 data" in r.text
+
+
+def test_a_route_between_known_airports_with_no_flights_still_renders(ds):
+    assert get(ds, "/airports/SFO/JFK").status_code == 200
 
 
 @pytest.mark.parametrize("q", ["n=50", "group=city", "rank=latest", "year=2015", "flown=dropped", "scale=year", "open=NYC", "measure=deps&n=50"])
