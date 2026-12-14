@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from tests.helpers import get, get_json, put_airport_years
+from tests.helpers import get, get_json, make_datasette, put_airport_years
 from tests.test_rollup_pages import aircraft_fixtures
 from tests.test_rollup_queries import put
 from tests.test_views_pages import delta
@@ -48,12 +48,12 @@ def test_the_tables_filter_their_rows_and_say_so(ds):
         assert re.search(rf'<label>Filter <input id="{field}" type="search"', get(ds, path).text), path
 
 
-def test_airport_list_names_every_airport_flown_from_busiest_first(ds, db_path):
+def test_airport_list_names_every_airport_flown_from_busiest_first(db_path):
     put_airport_years(db_path, [dict(year=y, origin=o, origin_city_name=c, origin_wac=w, deps=d, seats=0, passengers=0, freight=0)
                                          for y, o, c, w, d in ((2019, "SFO", "San Francisco, CA", 91, 50), (2023, "SFO", "San Francisco, CA", 91, 60),
                                                                (2019, "LHR", "London, United Kingdom", 493, 70))])
     put(db_path, "airport_names", [dict(code="SFO", name="San Francisco, CA")])
-    rows = get_json(ds, "/t100/airport_list.json?_shape=objects")["rows"]
+    rows = get_json(make_datasette(db_path), "/t100/airport_list.json?_shape=objects")["rows"]
     assert [(r["code"], r["place"], r["first_year"], r["last_year"], r["deps"]) for r in rows] == [
         ("SFO", "San Francisco, CA", 2019, 2023, 110), ("LHR", "London, United Kingdom", 2019, 2019, 70)]
 
@@ -66,6 +66,6 @@ def test_aircraft_list_names_each_aircraft_with_its_family_and_years(ds, db_path
         ("Boeing 737", "Boeing 737-800", 2001, 2019), ("Unknown", "Type 999", 2019, 2019)}  # never flown: not offered
 
 
-def test_airport_list_offers_an_airport_only_flown_to(ds, db_path):
+def test_airport_list_offers_an_airport_only_flown_to(db_path):
     put_airport_years(db_path, [dict(year=2020, origin="ARR", origin_city_name="Arrivals, ST", origin_wac=34, deps=0, arrs=9)])
-    assert [(r["code"], r["deps"]) for r in get_json(ds, "/t100/airport_list.json?_shape=objects")["rows"]] == [("ARR", 9)]
+    assert [(r["code"], r["deps"]) for r in get_json(make_datasette(db_path), "/t100/airport_list.json?_shape=objects")["rows"]] == [("ARR", 9)]

@@ -27,11 +27,6 @@ def test_routes_page_for_us_airports_and_territories_has_no_note(ds, db_path):
         assert NOTE not in html and 'data-foreign="1"' not in html, code
 
 
-def test_airport_with_no_data_has_no_note(ds, db_path):
-    load(db_path)
-    assert NOTE not in get(ds, "/airports/ZZZ").text
-
-
 def test_lowercase_code_is_recognised(ds, db_path):
     load(db_path)
     assert NOTE in get(ds, "/airports/lhr").text

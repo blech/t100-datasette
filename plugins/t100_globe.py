@@ -227,8 +227,33 @@ async def europe_link(datasette, code):
     is loaded and the airport reports its routes there (plugins/t_avia.py); otherwise empty."""
     if not code or "t_avia" not in datasette.databases:
         return {}
-    row = (await datasette.get_database("t_avia").execute("SELECT icao FROM airport_info WHERE code = ? AND reporting = 1", [code])).first()
+    row = (await datasette.get_database("t_avia").execute("SELECT icao FROM airport_info WHERE code = ? AND reporting = 1 AND placeholder = 0", [code])).first()
     return {"europe_href": f"/airports/europe/{code}", "europe_uk": row[0].startswith("EG")} if row else {}
+
+
+async def require_airport(datasette, code):
+    """A 404 unless the airport is in the data. An airport filed with no flights performed (Bhamo, BMO) is in it, and has its pages."""
+    if not (await datasette.get_database("t100").execute("SELECT 1 FROM airport_dir_year WHERE airport = ? LIMIT 1", [code])).first():
+        raise NotFound(f"No flights to or from {code} in the T-100 data")
+
+
+def airport_pages(view):
+    """One of an airport's views, for an airport in the data. One that only the European data has goes to the same view there (not
+    permanently: a year's new data may add it here); any other code is a 404."""
+
+    async def checked(datasette, request):
+        code = request.url_vars["origin"].upper()
+        try:
+            await require_airport(datasette, code)
+        except NotFound:
+            europe = await europe_link(datasette, code)
+            if not europe:
+                raise
+            path = europe["europe_href"] + request.path.removeprefix(f"/airports/{request.url_vars['origin']}")
+            return Response.redirect(f"{path}?{request.query_string}" if request.query_string else path, status=302)
+        return await view(datasette, request)
+
+    return checked
 
 
 async def airport_info(datasette, codes):
@@ -405,6 +430,7 @@ async def country_page(datasette, request):
     return Response.html(html)
 
 
+@airport_pages
 async def globe_page(datasette, request):
     """An airport's map: its routes by year (routes_by_year)."""
     origin = request.url_vars["origin"].upper()
@@ -725,6 +751,7 @@ def airport_view(template, crumb, extra=None):
     """One of an airport's views: its charts over time (no crumb of its own), its destinations matrix, its distances, or what
     changed. extra, if given, is an async (datasette, origin, request) -> dict of more for the template."""
 
+    @airport_pages
     async def view(datasette, request):
         origin = request.url_vars["origin"].upper()
         if template == "airport.html" and any(k in request.args for k in MATRIX_SETTINGS):
@@ -798,6 +825,8 @@ def route_view(template, table):
     async def view(datasette, request):
         origin = request.url_vars["origin"].upper()
         dest = request.url_vars["dest"].upper()
+        for code in (origin, dest):
+            await require_airport(datasette, code)
         year = request.url_vars.get("year") or ""
         here = f"/airports/{origin}/{dest}{f'/{year}' if year else ''}"
         steps = [("airports", "/airports"), (origin, f"/airports/{origin}")]

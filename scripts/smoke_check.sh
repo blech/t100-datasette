@@ -80,6 +80,8 @@ check 200 "/t100/aircraft_by_year.json?_size=1&_shape=objects"           '"aircr
 check 200 "/t100/type_table.json?year=2019&_shape=objects"          '"Boeing 737'
 check 200 "/t100/maker_by_year.json?_shape=objects"                 '"maker": "Boeing"'
 check 404 /airports/SFO/LH
+check 404 /airports/ZZZ
+check 404 /airports/SFO/ZZZ
 check 200 "/t100/airline_list.json?_shape=objects"                  '"name": "Delta"'
 check 200 "/t100/carrier_route_counts.json?group=delta&airline=&min=12&_shape=objects" '"pairs"'
 check 200 "/t100/carrier_aircraft_by_year.json?group=alaska&airline=21171&_shape=objects" '"aircraft_name"'
@@ -99,6 +101,7 @@ check 200 /airports/europe/countries/france                         "CDG"
 check 404 /airports/europe/countries/narnia
 check 302 /airports/europe/SXF
 check 404 /airports/europe/ZZZZ
+check 302 /airports/OUL                                             # Oulu: not in T-100, so on to its European pages
 check 200 "/t_avia/routes_by_year.json?origin=LHR&_shape=objects"   '"JFK"'
 check 200 "/t_avia/europe_airports.json?year=2024&sort=&_shape=objects" '"IST"'
 check 200 "/t_avia/top_routes_by_year.json?year=2019&_shape=objects"  '"LHR"'
