@@ -81,6 +81,7 @@
 }
 .map-tip.popover {
   position: absolute;
+  width: max-content;
   pointer-events: none;
   z-index: 2;
 }

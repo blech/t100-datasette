@@ -1,4 +1,5 @@
 import { colourFor } from '../../globe/src/scale.js';
+import { formatCount } from '../../common/numbers.js';
 
 export const MAP_LABELS = 20; // the labels that fit; each is placed clear of the others, so more than the old 10 are shown
 export const MAP_DOTS = 50;
@@ -8,6 +9,11 @@ export const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 
 
 // "5th busiest city" (the busiest, for rank 1)
 export const rankPhrase = (rank, group) => `${rank === 1 ? '' : `${ordinal(rank)} `}busiest ${group === 'city' ? 'city' : 'airport'}`;
+
+// a dot's popover, a line each, as the hover on an airport's code in the text has its name and place: the code itself is left out, as
+// it is drawn beside the dot. A city's dot is labelled with its name, so there the codes are given: its airports
+export const dotTip = (p, rank, group) => [...(group === 'city' ? [p.city, p.airports.join(', ')] : [p.name, p.city]),
+  `${formatCount(p.passengers)} passengers`, rankPhrase(rank, group)].filter(Boolean).join('\n');
 
 // The busiest `n` airports, or the busiest `n` cities (BTS city markets, as /airports?group=city counts them): a city is one dot
 // sized by its airports' passengers together, placed at their passenger-weighted centre, named for the place most of them are in,
@@ -147,14 +153,15 @@ export function europeDots(rows, airports, proj, n = MAP_DOTS) {
   for (const r of rows) {
     const a = airports.get(r.code);
     if (!a || !proj([a.lon, a.lat])) continue;
-    dots.push({ code: r.code, label: r.code, city: [r.city, r.country].filter(Boolean).join(', '), pos: [a.lon, a.lat],
+    dots.push({ code: r.code, name: r.name, label: r.code, city: [r.city, r.country].filter(Boolean).join(', '), pos: [a.lon, a.lat],
       passengers: r.passengers, airports: [r.code], href: `/airports/europe/${encodeURIComponent(r.code)}` });
     if (dots.length === n) break;
   }
   return dots;
 }
 
-// scene: {w, h, path (d3.geoPath on the context), frames, nation, faint (land with no figures, if any), borders, placed, theme, highlight, group}
+// scene: {w, h, path (d3.geoPath on the context), frames, nation, faint (land with no figures, if any), borders, placed, theme, highlight, group}.
+// Returns where the labels went, as layoutLabels does
 export function drawMap(ctx, { w, h, path, frames, nation, faint = null, borders, placed, theme: t, highlight = -1, group = 'airport' }) {
   const c = mapColours(t);
   ctx.clearRect(0, 0, w, h);
@@ -204,8 +211,10 @@ export function drawMap(ctx, { w, h, path, frames, nation, faint = null, borders
   // is added last (and forced), so it can't take a spot a busier dot's label had
   const wanted = placed.map((p, index) => index).filter((i) => i < MAP_LABELS || i === highlight)
     .map((index) => ({ index, width: ctx.measureText(text(placed[index])).width }));
-  for (const [index, [lx, ly, , lh]] of layoutLabels(placed, wanted, { force: highlight })) {
+  const labels = layoutLabels(placed, wanted, { force: highlight });
+  for (const [index, [lx, ly, , lh]] of labels) {
     ctx.strokeText(text(placed[index]), lx, ly + lh / 2);
     ctx.fillText(text(placed[index]), lx, ly + lh / 2);
   }
+  return labels;
 }

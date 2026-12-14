@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { radiusFor, placeOnMap, hitTest, mapColours, mix, topDots, ordinal, rankPhrase, separateDots, layoutLabels, europeDots, europeDotScale } from '../src/map.js';
+import { radiusFor, placeOnMap, hitTest, mapColours, mix, topDots, ordinal, rankPhrase, separateDots, layoutLabels, europeDots, europeDotScale, dotTip } from '../src/map.js';
 import { THEMES } from '../../globe/src/themes.js';
 
 test('radiusFor grows with the square root of passengers between 2.5 and 12px', () => {
@@ -112,4 +112,11 @@ test('Europe\'s dots shrink on a narrow map', () => {
   assert.ok(europeDotScale(350) === 0.5 && europeDotScale(100) === 0.4);
   const point = [{ code: 'LHR', pos: [0, 0], passengers: 1 }];
   assert.equal(placeOnMap(point, (p) => p, 0.5).placed[0].r, 6);
+});
+
+test('dotTip gives an airport its name, place, passengers and rank, and a city its airports', () => {
+  const ord = { code: 'ORD', name: "Chicago O'Hare International Airport", city: 'Chicago, IL', passengers: 81_600_000, airports: ['ORD'] };
+  assert.deepEqual(dotTip(ord, 3, 'airport').split('\n'), ["Chicago O'Hare International Airport", 'Chicago, IL', '81.6\u00a0million passengers', '3rd busiest airport']);
+  assert.deepEqual(dotTip({ ...ord, airports: ['ORD', 'MDW'] }, 1, 'city').split('\n'), ['Chicago, IL', 'ORD, MDW', '81.6\u00a0million passengers', 'busiest city']);
+  assert.equal(dotTip({ ...ord, name: null }, 3, 'airport').split('\n')[0], 'Chicago, IL');
 });

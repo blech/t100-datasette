@@ -1,5 +1,4 @@
-import { formatCount } from '/static/common/numbers.js';
-import { placeOnMap, hitTest, drawMap, rankPhrase } from './map.js';
+import { placeOnMap, hitTest, drawMap, dotTip } from './map.js';
 
 // A front page map (the US's and Europe's): land, and dots to point at and click, redrawn as its box resizes and the theme changes.
 // els: {box, canvas, tip, status}; proj: a projection with fitSize and insetFrames; outline: drawMap's {nation, faint, borders};
@@ -9,6 +8,7 @@ export function dotMap({ box, canvas, tip, status }, { proj, outline, dots, them
   const ctx = canvas.getContext('2d');
   const path = window.d3.geoPath(proj, ctx);
   let placed = [];
+  let labels = new Map();
   let group = 'airport';
   let highlight = -1;
   let w = 1;
@@ -22,13 +22,16 @@ export function dotMap({ box, canvas, tip, status }, { proj, outline, dots, them
   const showTip = (i) => {
     const p = placed[i];
     // placed is busiest first, so a dot's place in it is its rank
-    const where = p.airports.length > 1 ? `${p.city} · ${p.airports.join(', ')}` : `${p.code} · ${p.city}`;
-    tip.textContent = `${where} · ${formatCount(p.passengers)} passengers · ${rankPhrase(i + 1, group)}`;
-    tip.style.left = `${Math.max(0, Math.min(p.x + p.r + 6, w - 220))}px`;
-    tip.style.top = `${Math.max(0, p.y - 30)}px`;
-    tip.hidden = false;
+    tip.textContent = dotTip(p, i + 1, group);
+    tip.hidden = false; // shown before it's placed: it has no size until then
+    // beside the dot and its label, which has the airport's code
+    const [lx, , lw] = labels.get(i) ?? [p.x, 0, 0];
+    const beside = Math.max(p.x + p.r, lx + lw) + 6;
+    const left = beside + tip.offsetWidth > w ? Math.min(p.x - p.r, lx) - 6 - tip.offsetWidth : beside;
+    tip.style.left = `${Math.max(0, Math.min(left, w - tip.offsetWidth))}px`;
+    tip.style.top = `${Math.max(0, Math.min(p.y - 30, h - tip.offsetHeight))}px`;
   };
-  const draw = () => drawMap(ctx, { w, h, path, frames: proj.insetFrames(), ...outline, placed, theme, highlight, group });
+  const draw = () => { labels = drawMap(ctx, { w, h, path, frames: proj.insetFrames(), ...outline, placed, theme, highlight, group }); };
   function redot() {
     const now = dots();
     group = now.group;

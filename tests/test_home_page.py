@@ -87,7 +87,7 @@ def test_the_front_page_has_the_european_airports_where_their_data_is(ds, both, 
     html = get(both, "/").text
     section = re.search(r'aria-labelledby="europe-heading">(.*?)</section>', html, re.S).group(1)
     assert 'href="/airports/europe">European airports</a>' in section
-    assert re.search(r'in 2024 was London \(<abbr title="[^"]*">LHR</abbr>\), with 83.7 million', section) and "in 3 countries" in section
+    assert re.search(r'in 2024 was London \(<abbr title="[^"]*LHR · EGLL[^"]*">LHR</abbr>\), with 83.7 million', section) and "in 3 countries" in section
     assert 'data-year="2024" data-reporting="250 528 826"' in section  # France, the Netherlands and the UK, as the borders file numbers them
     links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', re.search(r"<nav.*?</nav>", section, re.S).group(0))
     assert links == [(v["href"], v["label"]) for v in views_for("/airports/europe")]

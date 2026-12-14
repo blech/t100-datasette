@@ -336,8 +336,7 @@ def home_story(rows):
         return None
     from t100_globe import prose_count
     codes = {r["country_code"] for r in rows}
-    return {"airports": [{"code": r["code"], "city": r["city"], "passengers": prose_count(r["passengers"]),
-                          "tip": f"{r['name']}\n{r['code']}\n{r['city']}, {r['country']}"} for r in rows[:3]],
+    return {"airports": [{"code": r["code"], "city": r["city"], "passengers": prose_count(r["passengers"])} for r in rows[:3]],
             "countries": len(codes),
             "reporting": sorted(c["iso_number"] for c in COUNTRIES.values() if c["code"] in codes)}
 

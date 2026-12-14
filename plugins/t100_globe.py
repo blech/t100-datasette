@@ -643,9 +643,13 @@ async def home_europe(datasette):
     """The front page's European section: its year, sentence and views line, or None when the t_avia database isn't served."""
     if "t_avia" not in datasette.databases:
         return None
-    from t_avia import BASE, DEFAULT_YEAR, home_story  # imported late: t_avia is loaded as a plugin of its own
-    return {"year": DEFAULT_YEAR, "views": [{**v, "current": False} for v in views_for(BASE)],
-            "story": await story(datasette, "europe_airports", home_story, {"year": DEFAULT_YEAR, "sort": "", "country": ""}, "t_avia")}
+    from t_avia import BASE, DEFAULT_YEAR, home_story, place_tip, places  # imported late: t_avia is loaded as a plugin of its own
+    told = await story(datasette, "europe_airports", home_story, {"year": DEFAULT_YEAR, "sort": "", "country": ""}, "t_avia")
+    if told:
+        info = await places(datasette, [a["code"] for a in told["airports"]])
+        for a in told["airports"]:
+            a["tip"] = place_tip(info.get(a["code"]), a["code"])
+    return {"year": DEFAULT_YEAR, "views": [{**v, "current": False} for v in views_for(BASE)], "story": told}
 
 
 async def home_page(datasette, request):
