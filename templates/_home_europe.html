@@ -2,7 +2,7 @@
     <section class="section" aria-labelledby="europe-heading">
       <h2 id="europe-heading"><a href="/airports/europe">European airports</a></h2>
       {% if home_europe.story %}{% set a = home_europe.story.airports %}
-      <p class="story">The busiest airport for passengers in {{ home_europe.year }} was {{ a[0].city }} (<abbr title="{{ a[0].tip }}">{{ a[0].code }}</abbr>), with {{ a[0].passengers }} passengers,
+      <p class="story">The busiest European airport for passengers in {{ home_europe.year }} was {{ a[0].city }} (<abbr title="{{ a[0].tip }}">{{ a[0].code }}</abbr>), with {{ a[0].passengers }} passengers,
         ahead of {{ a[1].city }} (<abbr title="{{ a[1].tip }}">{{ a[1].code }}</abbr>) and {{ a[2].city }} (<abbr title="{{ a[2].tip }}">{{ a[2].code }}</abbr>).
         Airports in {{ home_europe.story.countries }} countries report their figures.</p>
       {% endif %}
