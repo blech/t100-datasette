@@ -618,17 +618,17 @@ async def airport_movers_page(datasette, request):
     return Response.html(html)
 
 
-async def canned(datasette, name, params=None):
+async def canned(datasette, name, params=None, database="t100"):
     """Rows of one of datasette.yml's canned queries as dicts, so the prose quotes the same numbers the charts fetch."""
-    sql = datasette.config["databases"]["t100"]["queries"][name]["sql"]
-    result = await datasette.get_database("t100").execute(sql, params or {})
+    sql = datasette.config["databases"][database]["queries"][name]["sql"]
+    result = await datasette.get_database(database).execute(sql, params or {})
     return [dict(row) for row in result.rows]
 
 
-async def story(datasette, name, tell, params=None):
+async def story(datasette, name, tell, params=None, database="t100"):
     """tell(rows of the canned query `name`), or None if the query fails: one broken query costs its section, not the page."""
     try:
-        rows = await canned(datasette, name, params)
+        rows = await canned(datasette, name, params, database)
     except Exception:
         log.exception("front page query %s failed", name)
         return None
@@ -637,6 +637,15 @@ async def story(datasette, name, tell, params=None):
 
 # the busiest-airports table's settings; the front page used to be that table
 TABLE_PARAMS = ("year", "sort")
+
+
+async def home_europe(datasette):
+    """The front page's European section: its year, sentence and views line, or None when the t_avia database isn't served."""
+    if "t_avia" not in datasette.databases:
+        return None
+    from t_avia import BASE, DEFAULT_YEAR, home_story  # imported late: t_avia is loaded as a plugin of its own
+    return {"year": DEFAULT_YEAR, "views": [{**v, "current": False} for v in views_for(BASE)],
+            "story": await story(datasette, "europe_airports", home_story, {"year": DEFAULT_YEAR, "sort": "", "country": ""}, "t_avia")}
 
 
 async def home_page(datasette, request):
@@ -662,6 +671,7 @@ async def home_page(datasette, request):
             "carriers": await story(datasette, "top_carriers", carrier_shares, {"year": max_year}),
             # each section ends with its own views line, none of them the page you're on
             "section_views": {s: [{**v, "current": False} for v in views_for(f"/{s}")] for s in ("airports", "aircraft", "airlines")},
+            "home_europe": await home_europe(datasette),
         },
         request=request,
     )

@@ -1,0 +1,15 @@
+{# the front page's European airports (plugins/t100_globe.py, home_europe): only where t_avia.db is served #}
+    <section class="section" aria-labelledby="europe-heading">
+      <h2 id="europe-heading"><a href="/airports/europe">European airports</a></h2>
+      {% if home_europe.story %}{% set a = home_europe.story.airports %}
+      <p class="story">The busiest airport for passengers in {{ home_europe.year }} was {{ a[0].city }} (<abbr title="{{ a[0].tip }}">{{ a[0].code }}</abbr>), with {{ a[0].passengers }} passengers,
+        ahead of {{ a[1].city }} (<abbr title="{{ a[1].tip }}">{{ a[1].code }}</abbr>) and {{ a[2].city }} (<abbr title="{{ a[2].tip }}">{{ a[2].code }}</abbr>).
+        Airports in {{ home_europe.story.countries }} countries report their figures.</p>
+      {% endif %}
+      <div class="graphic map-box europe" id="europe-map-box" data-year="{{ home_europe.year }}" data-reporting="{{ home_europe.story.reporting | join(' ') if home_europe.story }}">
+        <canvas id="europe-map" aria-label="Map of the 50 busiest European airports in {{ home_europe.year }}"></canvas>
+        <div id="europe-map-tip" class="map-tip popover text" hidden></div>
+        <p id="europe-map-status" class="graphic-status">Loading map…</p>
+      </div>
+      <nav class="views more" aria-label="European airports views">{{ views_line(home_europe.views) }}</nav>
+    </section>

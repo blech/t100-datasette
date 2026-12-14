@@ -1,36 +1,36 @@
-code,name,slug
-AT,Austria,austria
-BA,Bosnia and Herzegovina,bosnia-and-herzegovina
-BE,Belgium,belgium
-BG,Bulgaria,bulgaria
-CH,Switzerland,switzerland
-CY,Cyprus,cyprus
-DE,Germany,germany
-DK,Denmark,denmark
-EE,Estonia,estonia
-EL,Greece,greece
-ES,Spain,spain
-FI,Finland,finland
-FR,France,france
-HR,Croatia,croatia
-HU,Hungary,hungary
-IE,Ireland,ireland
-IS,Iceland,iceland
-IT,Italy,italy
-LT,Lithuania,lithuania
-LU,Luxembourg,luxembourg
-LV,Latvia,latvia
-ME,Montenegro,montenegro
-MK,North Macedonia,north-macedonia
-MT,Malta,malta
-NL,Netherlands,netherlands
-NO,Norway,norway
-PL,Poland,poland
-PT,Portugal,portugal
-RO,Romania,romania
-RS,Serbia,serbia
-SE,Sweden,sweden
-SI,Slovenia,slovenia
-SK,Slovakia,slovakia
-TR,Turkey,turkey
-UK,United Kingdom,united-kingdom
+code,name,slug,iso_number
+AT,Austria,austria,040
+BA,Bosnia and Herzegovina,bosnia-and-herzegovina,070
+BE,Belgium,belgium,056
+BG,Bulgaria,bulgaria,100
+CH,Switzerland,switzerland,756
+CY,Cyprus,cyprus,196
+DE,Germany,germany,276
+DK,Denmark,denmark,208
+EE,Estonia,estonia,233
+EL,Greece,greece,300
+ES,Spain,spain,724
+FI,Finland,finland,246
+FR,France,france,250
+HR,Croatia,croatia,191
+HU,Hungary,hungary,348
+IE,Ireland,ireland,372
+IS,Iceland,iceland,352
+IT,Italy,italy,380
+LT,Lithuania,lithuania,440
+LU,Luxembourg,luxembourg,442
+LV,Latvia,latvia,428
+ME,Montenegro,montenegro,499
+MK,North Macedonia,north-macedonia,807
+MT,Malta,malta,470
+NL,Netherlands,netherlands,528
+NO,Norway,norway,578
+PL,Poland,poland,616
+PT,Portugal,portugal,620
+RO,Romania,romania,642
+RS,Serbia,serbia,688
+SE,Sweden,sweden,752
+SI,Slovenia,slovenia,705
+SK,Slovakia,slovakia,703
+TR,Turkey,turkey,792
+UK,United Kingdom,united-kingdom,826

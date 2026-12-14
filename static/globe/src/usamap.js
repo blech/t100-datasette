@@ -16,7 +16,8 @@ const HEIGHT = 0.476;
 
 const inBox = (x, y, [[x0, y0], [x1, y1]]) => x >= x0 && x < x1 && y >= y0 && y < y1;
 
-function multiplex(streams) {
+// one stream that feeds several, for a projection made of parts
+export function multiplex(streams) {
   return {
     point(x, y) { for (const s of streams) s.point(x, y); },
     sphere() { for (const s of streams) s.sphere(); },

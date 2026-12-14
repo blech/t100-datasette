@@ -47,7 +47,7 @@ export function mix(a, b, f) {
 // The map sits straight on the page, with no ocean behind it, so its land is a tint of the text colour
 // on the page colour rather than the theme's land colour (which in some themes is almost the page colour).
 export function mapColours(t) {
-  return { land: mix(t.ui.fg, t.bg, 0.12), border: mix(t.ui.fg, t.bg, 0.3) };
+  return { land: mix(t.ui.fg, t.bg, 0.12), faint: mix(t.ui.fg, t.bg, 0.04), border: mix(t.ui.fg, t.bg, 0.3) };
 }
 const R_MIN = 2.5;
 const R_MAX = 12;
@@ -59,15 +59,20 @@ export function radiusFor(passengers, max) {
   return R_MIN + (R_MAX - R_MIN) * Math.sqrt(Math.min(1, v / max));
 }
 
-// screen positions for points ({code, pos: [lon, lat], passengers}); those the projection can't place are listed by code
-export function placeOnMap(points, proj) {
+// how much smaller Europe's dots are on a narrow map: its airports are closer together than the US's, so at full size on a phone
+// they would push each other a country or two out of place
+export const europeDotScale = (width) => Math.max(0.4, Math.min(1, width / 700));
+
+// screen positions for points ({code, pos: [lon, lat], passengers}), their dots `scale` times the usual size; those the projection
+// can't place are listed by code
+export function placeOnMap(points, proj, scale = 1) {
   const max = Math.max(0, ...points.map((p) => Number(p.passengers) || 0));
   const placed = [];
   const dropped = [];
   for (const p of points) {
     const xy = proj(p.pos);
     if (!xy) { dropped.push(p.code); continue; }
-    placed.push({ ...p, x: xy[0], y: xy[1], r: radiusFor(p.passengers, max) });
+    placed.push({ ...p, x: xy[0], y: xy[1], r: radiusFor(p.passengers, max) * scale });
   }
   separateDots(placed);
   return { placed, dropped };
@@ -135,10 +140,30 @@ export function hitTest(placed, x, y, slop = 4) {
 // the dots' colour: orange for airports, the palette's teal for cities
 export const dotColour = (group, dark) => colourFor(group === 'city' ? 'domestic' : 'international', dark);
 
-// scene: {w, h, path (d3.geoPath on the context), frames, nation, borders, placed, theme, highlight, group}
-export function drawMap(ctx, { w, h, path, frames, nation, borders, placed, theme: t, highlight = -1, group = 'airport' }) {
+// the European map's dots: reporting airports (europe_airports rows, busiest first) placed by the airports index, each opening its
+// European page; the ones without coordinates, or off the map, are left out, and the busiest `n` of the rest kept
+export function europeDots(rows, airports, proj, n = MAP_DOTS) {
+  const dots = [];
+  for (const r of rows) {
+    const a = airports.get(r.code);
+    if (!a || !proj([a.lon, a.lat])) continue;
+    dots.push({ code: r.code, label: r.code, city: [r.city, r.country].filter(Boolean).join(', '), pos: [a.lon, a.lat],
+      passengers: r.passengers, airports: [r.code], href: `/airports/europe/${encodeURIComponent(r.code)}` });
+    if (dots.length === n) break;
+  }
+  return dots;
+}
+
+// scene: {w, h, path (d3.geoPath on the context), frames, nation, faint (land with no figures, if any), borders, placed, theme, highlight, group}
+export function drawMap(ctx, { w, h, path, frames, nation, faint = null, borders, placed, theme: t, highlight = -1, group = 'airport' }) {
   const c = mapColours(t);
   ctx.clearRect(0, 0, w, h);
+  if (faint) {
+    ctx.beginPath();
+    path(faint);
+    ctx.fillStyle = c.faint;
+    ctx.fill();
+  }
   ctx.beginPath();
   path(nation);
   ctx.fillStyle = c.land;

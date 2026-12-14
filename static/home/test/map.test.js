@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { radiusFor, placeOnMap, hitTest, mapColours, mix, topDots, ordinal, rankPhrase, separateDots, layoutLabels } from '../src/map.js';
+import { radiusFor, placeOnMap, hitTest, mapColours, mix, topDots, ordinal, rankPhrase, separateDots, layoutLabels, europeDots, europeDotScale } from '../src/map.js';
 import { THEMES } from '../../globe/src/themes.js';
 
 test('radiusFor grows with the square root of passengers between 2.5 and 12px', () => {
@@ -41,6 +41,7 @@ test('mapColours makes land and borders stand out from the page in every theme',
   for (const [id, t] of Object.entries(THEMES)) {
     const c = mapColours(t);
     assert.ok(contrast(c.land, t.bg) >= 1.15, `${id}: land ${c.land} on ${t.bg}`);
+    assert.ok(contrast(c.faint, t.bg) > 1 && contrast(c.faint, t.bg) < contrast(c.land, t.bg), `${id}: land with no figures ${c.faint}`);
     assert.ok(contrast(c.border, c.land) >= 1.3, `${id}: borders ${c.border} on ${c.land}`);
   }
 });
@@ -95,4 +96,20 @@ test('a dot links to its airport, or in cities mode to its city page (or its bus
   assert.equal(topDots(pts, 'airport', 1)[0].href, '/airports/JFK');
   const d = topDots(pts, 'city');
   assert.deepEqual(d.map((p) => p.href), ['/airports/cities/31703', '/airports/cities/30397', '/airports/XXX']);
+});
+
+test('europeDots keeps the busiest airports the map can place, each opening its European page', () => {
+  const airports = new Map([['LHR', { lon: -0.5, lat: 51.5 }], ['RUN', { lon: 55.5, lat: -20.9 }], ['CDG', { lon: 2.6, lat: 49 }], ['AMS', { lon: 4.8, lat: 52.3 }]]);
+  const rows = [['LHR', 80], ['XXX', 70], ['RUN', 60], ['CDG', 50], ['AMS', 40]].map(([code, passengers]) => ({ code, passengers, city: `${code} city`, country: 'C' }));
+  const proj = ([, lat]) => (lat < 0 ? null : [1, 1]); // Réunion is off the map, and XXX has no coordinates
+  const dots = europeDots(rows, airports, proj, 2);
+  assert.deepEqual(dots.map((d) => [d.code, d.city, d.passengers, d.href]), [
+    ['LHR', 'LHR city, C', 80, '/airports/europe/LHR'], ['CDG', 'CDG city, C', 50, '/airports/europe/CDG']]);
+});
+
+test('Europe\'s dots shrink on a narrow map', () => {
+  assert.equal(europeDotScale(900), 1);
+  assert.ok(europeDotScale(350) === 0.5 && europeDotScale(100) === 0.4);
+  const point = [{ code: 'LHR', pos: [0, 0], passengers: 1 }];
+  assert.equal(placeOnMap(point, (p) => p, 0.5).placed[0].r, 6);
 });

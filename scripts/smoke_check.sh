@@ -86,6 +86,7 @@ check 200 "/t100/airline_list.json?_shape=objects"                  '"name": "De
 check 200 "/t100/carrier_route_counts.json?group=delta&airline=&min=12&_shape=objects" '"pairs"'
 check 200 "/t100/carrier_aircraft_by_year.json?group=alaska&airline=21171&_shape=objects" '"aircraft_name"'
 # the European airports (t_avia.db on the volume beside t100.db)
+check 200 /                                                         "europe-map-box"
 check 200 /airports/europe                                          "index-form"
 check 200 "/airports/europe?sort=freight&year=2019"                 'data-sort="freight" aria-sort="descending"'
 check 200 /airports/europe/LHR                                      "europe-note"

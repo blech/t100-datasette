@@ -41,7 +41,7 @@ COUNTRY_SORTS = {"passengers": "Passengers", "flights": "Flights", "airports": "
 # addresses' slugs; Eurostat's own two-letter codes (EL is Greece, UK the United Kingdom)
 with (Path(__file__).resolve().parent.parent / "data" / "eurostat_countries.csv").open(encoding="utf-8") as _f:
     # `in_name` reads after "in": in the United Kingdom, in the Netherlands
-    COUNTRIES = {r["slug"]: {"code": r["code"], "name": r["name"],
+    COUNTRIES = {r["slug"]: {"code": r["code"], "name": r["name"], "iso_number": r["iso_number"],  # ISO 3166's, the borders file's id
                              "in_name": f"the {r['name']}" if r["name"] in ("United Kingdom", "Netherlands") else r["name"]}
                  for r in csv.DictReader(_f)}
 COUNTRY_SLUG = {c["code"]: slug for slug, c in COUNTRIES.items()}
@@ -327,6 +327,19 @@ async def index_page(datasette, request):
         request=request,
     )
     return Response.html(html)
+
+
+def home_story(rows):
+    """europe_airports rows (busiest first) -> the front page's sentence: the three busiest airports and how many countries
+    report, with those countries' ISO numbers for the map; None without three to name."""
+    if len(rows) < 3:
+        return None
+    from t100_globe import prose_count
+    codes = {r["country_code"] for r in rows}
+    return {"airports": [{"code": r["code"], "city": r["city"], "passengers": prose_count(r["passengers"]),
+                          "tip": f"{r['name']}\n{r['code']}\n{r['city']}, {r['country']}"} for r in rows[:3]],
+            "countries": len(codes),
+            "reporting": sorted(c["iso_number"] for c in COUNTRIES.values() if c["code"] in codes)}
 
 
 async def countries_page(datasette, request):
