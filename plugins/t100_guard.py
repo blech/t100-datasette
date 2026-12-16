@@ -9,9 +9,15 @@ The first page of each table, and every canned query, still work.
 Meta's AI and search crawlers are refused everywhere except /robots.txt, by User-Agent. facebookexternalhit is not one of
 them: it fetches a page to draw the preview when someone shares a link.
 
+Load is shed once MAX_IN_FLIGHT requests are being served (T100_MAX_IN_FLIGHT changes it, 0 turns it off): another waits up
+to WAIT_SECONDS for one to finish, so a page's own burst of chart queries gets through, and then gets a 503. Datasette runs SQL on three threads, so without this a scraper's requests queue for minutes, faster than they
+are served. Static files and /robots.txt don't count and are never refused.
+
 Only the public server needs this: serve_public.sh sets T100_GUARD=1. A local `datasette .` leaves it off, so facets and paging work."""
+import asyncio
 import os
 import re
+import time
 from urllib.parse import parse_qs
 
 from datasette import hookimpl
@@ -24,6 +30,16 @@ BLOCKED_AGENTS = ("meta-externalagent", "meta-externalfetcher", "meta-webindexer
 BLOCKED = re.compile("|".join(map(re.escape, BLOCKED_AGENTS)), re.IGNORECASE)
 BLOCKED_REFUSAL = "This crawler is not allowed on this site.\n"
 ROBOTS = "".join(f"User-agent: {agent}\n" for agent in BLOCKED_AGENTS) + "Disallow: /\n\nUser-agent: *\nDisallow: /t100/\nDisallow: /t_avia/\n"
+
+
+MAX_IN_FLIGHT = 6
+WAIT_SECONDS = 2.0
+UNLIMITED = ("/static/", "/-/static/", "/-/static-plugins/", "/robots.txt", "/favicon.ico")
+BUSY = "The site is very busy at the moment. Please try again in a minute.\n"
+
+
+def max_in_flight():
+    return int(os.environ.get("T100_MAX_IN_FLIGHT") or MAX_IN_FLIGHT)
 
 
 def is_blocked(scope):
@@ -43,14 +59,31 @@ def is_expensive(path, query_string):
 @hookimpl
 def asgi_wrapper(datasette):
     def wrap(app):
+        in_flight = 0
+
         async def guard(scope, receive, send):
+            nonlocal in_flight
             if os.environ.get("T100_GUARD") and scope["type"] == "http" and is_blocked(scope):
                 await Response.text(BLOCKED_REFUSAL, status=403).asgi_send(send)
                 return
             if os.environ.get("T100_GUARD") and scope["type"] == "http" and is_expensive(scope["path"], scope.get("query_string", b"").decode("latin-1")):
                 await Response.text(REFUSAL, status=403).asgi_send(send)
                 return
-            await app(scope, receive, send)
+            limit = max_in_flight()
+            if not (os.environ.get("T100_GUARD") and limit and scope["type"] == "http") or scope["path"].startswith(UNLIMITED):
+                await app(scope, receive, send)
+                return
+            deadline = time.monotonic() + WAIT_SECONDS
+            while in_flight >= limit and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            if in_flight >= limit:
+                await Response.text(BUSY, status=503, headers={"retry-after": "30", "cache-control": "no-store"}).asgi_send(send)
+                return
+            in_flight += 1
+            try:
+                await app(scope, receive, send)
+            finally:
+                in_flight -= 1
 
         return guard
 

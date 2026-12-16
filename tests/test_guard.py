@@ -101,3 +101,88 @@ def test_link_previews_browsers_and_other_crawlers_are_not_refused(ds, agent):
 def test_a_local_server_without_the_guard_setting_allows_metas_crawlers(ds, monkeypatch):
     monkeypatch.delenv("T100_GUARD")
     assert get(ds, "/t100/routes_by_year.json?origin=ATL", headers={"user-agent": META[0]}).status_code == 200
+
+
+def shed(paths, fail=False):
+    """Hold each of paths' requests open inside the app in turn, and return the status each got: 200 if it reached the app."""
+    import asyncio
+    from plugins.t100_guard import asgi_wrapper
+
+    async def run():
+        release = asyncio.Event()
+
+        async def app(scope, receive, send):
+            await release.wait()
+            if fail:
+                raise RuntimeError("query failed")
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        guard = asgi_wrapper(None)(app)
+
+        async def request(path, seen):
+            async def send(message):
+                if message["type"] == "http.response.start":
+                    seen.update(status=message["status"], headers=dict(message["headers"]))
+            try:
+                await guard({"type": "http", "path": path, "query_string": b"", "headers": []}, None, send)
+            except RuntimeError:
+                seen["status"] = "raised"
+
+        async def batch(batch_paths):
+            release.clear()
+            results, tasks = [], []
+            for path in batch_paths:
+                results.append({})
+                tasks.append(asyncio.create_task(request(path, results[-1])))
+                await asyncio.sleep(0.01)
+            release.set()
+            await asyncio.gather(*tasks)
+            return results
+
+        return [await batch(group) for group in paths]
+
+    return asyncio.run(run())
+
+
+@pytest.fixture
+def two_at_a_time(monkeypatch):
+    monkeypatch.setenv("T100_GUARD", "1")
+    monkeypatch.setenv("T100_MAX_IN_FLIGHT", "2")
+    monkeypatch.setattr("plugins.t100_guard.WAIT_SECONDS", 0)
+
+
+def test_a_request_over_the_limit_is_served_if_a_slot_frees_while_it_waits(two_at_a_time, monkeypatch):
+    monkeypatch.setattr("plugins.t100_guard.WAIT_SECONDS", 2)
+    [results] = shed([["/a", "/b", "/c"]])  # all held until the third has arrived, then let go
+    assert [r["status"] for r in results] == [200, 200, 200]
+
+
+def test_requests_over_the_limit_get_an_uncacheable_503(two_at_a_time):
+    [results] = shed([["/airports/ATL", "/t100/route.json", "/airports/ATL/LHR", "/"]])
+    assert [r["status"] for r in results] == [200, 200, 503, 503]
+    assert results[2]["headers"][b"retry-after"] == b"30"
+    assert results[2]["headers"][b"cache-control"] == b"no-store"
+
+
+def test_static_files_and_robots_are_neither_counted_nor_refused(two_at_a_time):
+    [results] = shed([["/static/a.js", "/robots.txt", "/-/static/app.css", "/airports/ATL", "/airports/LAX", "/static/b.js"]])
+    assert [r["status"] for r in results] == [200] * 6
+
+
+def test_slots_come_back_when_requests_finish(two_at_a_time):
+    assert [[r["status"] for r in batch] for batch in shed([["/a", "/b", "/c"], ["/d", "/e", "/f"]])] == [[200, 200, 503]] * 2
+
+
+def test_slots_come_back_when_requests_fail(two_at_a_time):
+    assert [[r["status"] for r in batch] for batch in shed([["/a", "/b"], ["/c", "/d"]], fail=True)] == [["raised"] * 2] * 2
+
+
+def test_a_limit_of_zero_turns_shedding_off(two_at_a_time, monkeypatch):
+    monkeypatch.setenv("T100_MAX_IN_FLIGHT", "0")
+    assert [r["status"] for r in shed([["/a"] * 10])[0]] == [200] * 10
+
+
+def test_a_local_server_without_the_guard_setting_does_not_shed(two_at_a_time, monkeypatch):
+    monkeypatch.delenv("T100_GUARD")
+    assert [r["status"] for r in shed([["/a"] * 10])[0]] == [200] * 10
