@@ -44,7 +44,8 @@ td.rank {
   width: 2.5em;
 }
 
-/* European tables: a long airport name wraps, so keep each row's cells on its first line */
+/* a long airport name wraps, so keep each row's cells on its first line */
+#airports td,
 #europe-airports td,
 #europe-countries td {
   vertical-align: top;
