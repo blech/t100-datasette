@@ -431,7 +431,7 @@ async function main() {
   try {
     const [res, airports] = await Promise.all([
       kind === 'toproutes' ? loadRoutes() : fetchRows(queryUrl(page.query, queryParams)),
-      kind === 'routes' || byYear || kind === 'airports' ? fetchRows(queryUrl('airports')).catch(() => null) : null, // place and airport names are only hover text
+      kind === 'routes' || byYear || kind === 'airports' ? fetchRows(queryUrl('airport_labels')).catch(() => null) : null, // place and airport names are only hover text
     ]);
     rows = kind === 'routes' ? routeRows(res.rows, { each }) : kind === 'citypair' ? marketPairRows(res.rows, { a: body.a, b: body.b }) : res.rows;
     if (kind === 'citypair') for (const r of rows) if (r.distance && !r.rest) miles.set(r.route, r.distance);

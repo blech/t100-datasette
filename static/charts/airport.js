@@ -341,7 +341,7 @@ async function whatChanged() {
   for (const id of ['ap-a', 'ap-b']) $(id).addEventListener('change', () => { save(); loadChanges(); });
   $('ap-min').addEventListener('change', () => { save(); summarise(); drawTable(); });
   for (const id of ['ap-show', 'ap-status']) $(id).addEventListener('change', () => { save(); drawTable(); });
-  fetchRows(queryUrl('airports')).then((res) => {
+  fetchRows(queryUrl('airport_labels')).then((res) => {
     airportInfo = new Map(res.rows.map((a) => [a.code, a]));
     for (const a of $('change-table').querySelectorAll('a.code')) a.title = airportTip(a.textContent, airportInfo);
   }, (err) => console.error(err));

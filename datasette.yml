@@ -42,6 +42,26 @@ databases:
           LEFT JOIN airport_names AS n ON n.code = a.code
           ORDER BY a.code
 
+      # what a page needs to name an airport in its hover text: a fifth the size of `airports`, which the maps need for coordinates
+      airport_labels:
+        sql: |
+          SELECT
+            a.code, a.name, a.icao,
+            COALESCE(n.name, a.city || ', ' || a.country) AS place
+          FROM (
+            SELECT iata_code AS code, name, city, country,
+              CASE WHEN icao_code IN ('', '\N') THEN NULL ELSE icao_code END AS icao
+            FROM openflights_airports
+            WHERE iata_code IS NOT NULL
+              AND iata_code NOT IN ('', '\N')
+              AND latitude IS NOT NULL AND longitude IS NOT NULL
+              AND iata_code NOT IN (SELECT code FROM airport_overrides)
+            UNION ALL
+            SELECT code, name, city, country, NULL AS icao FROM airport_overrides
+          ) AS a
+          JOIN airport_names AS n ON n.code = a.code
+          ORDER BY a.code
+
       top_us_airports:
         title: "US airports by traffic"
         description: "One row per airport: its traffic from it, for the year given, or every year when it is empty."
@@ -1285,6 +1305,15 @@ databases:
             code, name, city, country, latitude, longitude, icao,
             COALESCE(city || ', ' || country, country) AS place, is_us,
             CASE WHEN reporting = 1 THEN 'europe' WHEN is_us = 1 THEN 't100' END AS page
+          FROM airport_info
+          WHERE placeholder = 0
+          ORDER BY code
+
+      airport_labels:
+        title: "Airports' names"
+        description: "Every airport in the data: its name, ICAO code and place, for the pages' hover text."
+        sql: |
+          SELECT code, name, icao, COALESCE(city || ', ' || country, country) AS place
           FROM airport_info
           WHERE placeholder = 0
           ORDER BY code

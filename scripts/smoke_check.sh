@@ -62,6 +62,7 @@ check 301 /globe/SFO
 check 301 "/?year=2019"
 check 301 /route/SFO/LHR/2019
 check 200 "/t100/airports.json?_shape=objects"                  '"Raleigh/Durham, NC"'
+check 200 "/t100/airport_labels.json?_shape=objects"            '"Raleigh/Durham, NC"'
 check 200 "/t100/top_airports.json?year=2025&_shape=objects"        '"ATL"'
 check 200 "/t100/routes_by_year.json?origin=SFO&_shape=objects"     '"LAX"'
 check 200 "/t100/route.json?origin=SFO&dest=LHR&_shape=objects"     '"carrier"'

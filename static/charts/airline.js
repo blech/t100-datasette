@@ -217,7 +217,7 @@ async function main() {
   try {
     const [d, airports] = await Promise.all([
       hasSize ? fetchRows(queryUrl(sizeQuery, sizeParams)) : null,
-      hasChanges ? fetchRows(queryUrl('airports')) : null,
+      hasChanges ? fetchRows(queryUrl('airport_labels')) : null,
     ]);
     if (d) detail = d.rows;
     // the mergers chart picks a group's survivor by the site's latest year, so the colours match it

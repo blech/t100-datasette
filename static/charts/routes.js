@@ -260,7 +260,7 @@ async function main() {
   try {
     const [byYear, airports] = await Promise.all([
       fetchRows(queryUrl(query[0], { ...query[1], dir })),
-      fetchRows(queryUrl('airports')),
+      fetchRows(queryUrl('airport_labels')),
     ]);
     rows = byYear.rows;
     const years = fullYears(rows, latestFullYear);

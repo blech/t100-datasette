@@ -151,4 +151,4 @@ for (const th of document.querySelectorAll('th[data-sort]')) {
 }
 carryBack();
 load();
-fetchRows(queryUrl('airports')).then((res) => { airportInfo = new Map(res.rows.map((a) => [a.code, a])); render(); }, (err) => console.error(err));
+fetchRows(queryUrl('airport_labels')).then((res) => { airportInfo = new Map(res.rows.map((a) => [a.code, a])); render(); }, (err) => console.error(err));
