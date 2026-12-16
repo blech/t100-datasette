@@ -14,6 +14,19 @@ export const countCell = (n, noun) => cell(formatCount(n), 'num', `${exactCount(
 export const tonsCell = (pounds) => cell(formatTons(pounds), 'num', `${exactCount(pounds)} lb`);
 export const percentCell = (pct) => cell(pct === null ? '–' : `${pct.toFixed(1)}%`, 'num');
 
+// an airport's name with its place in smaller type after it, as the European airports' table has them ("Chicago O'Hare
+// International Airport Chicago, IL"); without a name (the names not loaded yet, or an airport with none) the place alone
+export function nameCell(name, place) {
+  if (!name) return cell(place || '', 'city');
+  const td = cell(name, 'city');
+  if (place) {
+    const small = document.createElement('small');
+    small.textContent = place;
+    td.append(' ', small);
+  }
+  return td;
+}
+
 export function link(href, text, title) {
   const a = document.createElement('a');
   a.href = href;
