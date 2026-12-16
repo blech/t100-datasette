@@ -42,7 +42,9 @@ def test_robots_txt_keeps_crawlers_out_of_the_data_pages_only(ds):
     assert "User-agent: *" in lines
     assert "Disallow: /t100/" in lines
     assert "Disallow: /t_avia/" in lines
-    assert "Disallow: /" not in lines
+    everyone = r.text.split("User-agent: *")[1].splitlines()
+    assert "Disallow: /" not in everyone
+    assert "User-agent: meta-externalagent" in lines
 
 
 def test_a_row_page_and_a_canned_query_with_a_year_are_not_mistaken_for_paging(ds):
@@ -70,3 +72,32 @@ def test_the_european_tables_are_guarded_too(query):
     from plugins.t100_guard import is_expensive
     assert is_expensive("/t_avia/route_month.json", query) and is_expensive("/t_avia/route_year", query)
     assert not is_expensive("/t_avia/route_month.json", "airport=EGLL")
+
+
+META = [
+    "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+    "Meta-ExternalFetcher/1.1",
+    "meta-webindexer/1.1",
+    "Mozilla/5.0 (compatible; FacebookBot/1.0)",
+]
+
+
+@pytest.mark.parametrize("agent", META)
+@pytest.mark.parametrize("path", ["/", "/airports/ATL", "/t100/routes_by_year.json?origin=ATL", "/t100/carriers/1"])
+def test_metas_crawlers_are_refused(ds, agent, path):
+    r = get(ds, path, headers={"user-agent": agent})
+    assert r.status_code == 403 and "crawler" in r.text
+
+
+def test_metas_crawlers_can_read_robots_txt(ds):
+    assert get(ds, "/robots.txt", headers={"user-agent": META[0]}).status_code == 200
+
+
+@pytest.mark.parametrize("agent", ["facebookexternalhit/1.1", "Mozilla/5.0 (Macintosh) Firefox/140.0", "Googlebot/2.1"])
+def test_link_previews_browsers_and_other_crawlers_are_not_refused(ds, agent):
+    assert get(ds, "/t100/routes_by_year.json?origin=ATL", headers={"user-agent": agent}).status_code == 200
+
+
+def test_a_local_server_without_the_guard_setting_allows_metas_crawlers(ds, monkeypatch):
+    monkeypatch.delenv("T100_GUARD")
+    assert get(ds, "/t100/routes_by_year.json?origin=ATL", headers={"user-agent": META[0]}).status_code == 200
