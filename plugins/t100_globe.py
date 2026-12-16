@@ -210,6 +210,12 @@ def extra_template_vars(request, datasette):
             "nav_years": year_range(datasette)}  # every chart's "all years" (static/charts/src/span.js), on <body>
 
 
+def lookups(datasette):
+    """The airports' facts in memory, when this server has them (plugins/t100_lookups.py); otherwise None."""
+    from t100_lookups import ready  # imported late: it is loaded as a plugin of its own
+    return ready(datasette)
+
+
 async def is_foreign(datasette, code):
     """True if BTS places the airport outside the US and its territories (its WAC is outside 1-93).
 
@@ -217,6 +223,10 @@ async def is_foreign(datasette, code):
     US side of their network is in the data."""
     if not code:
         return False
+    known = lookups(datasette)
+    if known and code in known.wac:
+        wac = known.wac[code]
+        return wac is not None and not 1 <= wac <= 93
     result = await datasette.get_database("t100").execute("SELECT origin_wac FROM t100 WHERE origin = ? LIMIT 1", [code])
     row = result.first()
     return bool(row) and row[0] is not None and not 1 <= row[0] <= 93
@@ -227,13 +237,19 @@ async def europe_link(datasette, code):
     is loaded and the airport reports its routes there (plugins/t_avia.py); otherwise empty."""
     if not code or "t_avia" not in datasette.databases:
         return {}
+    known = lookups(datasette)
+    if known and known.europe is not None:
+        icao = known.europe.get(code)
+        return {"europe_href": f"/airports/europe/{code}", "europe_uk": icao.startswith("EG")} if icao is not None else {}
     row = (await datasette.get_database("t_avia").execute("SELECT icao FROM airport_info WHERE code = ? AND reporting = 1 AND placeholder = 0", [code])).first()
     return {"europe_href": f"/airports/europe/{code}", "europe_uk": row[0].startswith("EG")} if row else {}
 
 
 async def require_airport(datasette, code):
     """A 404 unless the airport is in the data. An airport filed with no flights performed (Bhamo, BMO) is in it, and has its pages."""
-    if not (await datasette.get_database("t100").execute("SELECT 1 FROM airport_dir_year WHERE airport = ? LIMIT 1", [code])).first():
+    known = lookups(datasette)
+    found = code in known.years if known else (await datasette.get_database("t100").execute("SELECT 1 FROM airport_dir_year WHERE airport = ? LIMIT 1", [code])).first()
+    if not found:
         raise NotFound(f"No flights to or from {code} in the T-100 data")
 
 
@@ -259,6 +275,9 @@ def airport_pages(view):
 async def airport_info(datasette, codes):
     """code -> (name, ICAO code, city) for each of codes, as the airports query has them: the city is BTS's name for it,
     else OpenFlights' city and country; any of the three may be None."""
+    known = lookups(datasette)
+    if known and all(code in known.info for code in codes):
+        return {code: known.info[code] for code in codes}
     result = await datasette.get_database("t100").execute(
         """SELECT c.value, a.name, a.icao, COALESCE(n.name, a.city || ', ' || a.country)
            FROM json_each(:codes) AS c LEFT JOIN (
@@ -287,9 +306,14 @@ async def linked_label(datasette, info, code, foreign):
     country = place.partition(", ")[2] if foreign else ""
     country = country if country and country_slug(country) in await countries(datasette) and place.endswith(country) else ""
     town_part = place[: -len(country) - 2] if country else place   # "London" of "London, United Kingdom"; all of "Los Angeles, CA"
-    market = (await datasette.get_database("t100").execute(
-        "SELECT market_id FROM airport_market JOIN market_name USING (market_id) WHERE code = ?", [code])).first()
-    linked = Markup('<a href="{}/{}">{}</a>').format(CITIES, market[0], town_part) if market else town_part
+    known = lookups(datasette)
+    if known:
+        market_id = known.market.get(code)
+    else:
+        market = (await datasette.get_database("t100").execute(
+            "SELECT market_id FROM airport_market JOIN market_name USING (market_id) WHERE code = ?", [code])).first()
+        market_id = market[0] if market else None
+    linked = Markup('<a href="{}/{}">{}</a>').format(CITIES, market_id, town_part) if market_id is not None else town_part
     if country:
         linked = Markup('{}, <a href="{}/{}">{}</a>').format(linked, COUNTRIES, country_slug(country), country)
     return Markup(" · ").join(part for part in (name, linked) if part)
@@ -408,6 +432,9 @@ def country_slug(name):
 
 async def countries(datasette):
     """The countries outside the US that appear in the data, as {slug: name}: what follows the first comma of an airport's city name."""
+    known = lookups(datasette)
+    if known:
+        return {country_slug(name): name for name in known.countries}
     result = await datasette.get_database("t100").execute(
         "SELECT DISTINCT SUBSTR(city_name, INSTR(city_name, ', ') + 2) FROM airport_dir_year WHERE wac NOT BETWEEN 1 AND 93 AND city_name LIKE '%, %'")
     return {country_slug(r[0]): r[0] for r in result.rows}
@@ -687,6 +714,9 @@ MATRIX_SETTINGS = ("n", "group", "rank", "year", "flown", "scale", "open")  # th
 
 async def airport_years(datasette, code):
     """The first and last years with flights from or to the airport, or (None, None) when it has none."""
+    known = lookups(datasette)
+    if known:
+        return known.years.get(code, (None, None))
     result = await datasette.get_database("t100").execute(
         "SELECT MIN(year), MAX(year) FROM airport_dir_year WHERE airport = ? AND deps + arrs > 0", [code])
     first, last = result.first()

@@ -42,7 +42,9 @@ def test_robots_txt_keeps_crawlers_out_of_the_data_pages_only(ds):
     assert "User-agent: *" in lines
     assert "Disallow: /t100/" in lines
     assert "Disallow: /t_avia/" in lines
-    assert "Disallow: /" not in lines
+    everyone = r.text.split("User-agent: *")[1].splitlines()
+    assert "Disallow: /" not in everyone
+    assert "User-agent: meta-externalagent" in lines
 
 
 def test_a_row_page_and_a_canned_query_with_a_year_are_not_mistaken_for_paging(ds):
@@ -70,3 +72,140 @@ def test_the_european_tables_are_guarded_too(query):
     from plugins.t100_guard import is_expensive
     assert is_expensive("/t_avia/route_month.json", query) and is_expensive("/t_avia/route_year", query)
     assert not is_expensive("/t_avia/route_month.json", "airport=EGLL")
+
+
+META = [
+    "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+    "Meta-ExternalFetcher/1.1",
+    "meta-webindexer/1.1",
+    "Mozilla/5.0 (compatible; FacebookBot/1.0)",
+]
+
+
+@pytest.mark.parametrize("agent", META)
+@pytest.mark.parametrize("path", ["/", "/airports/ATL", "/t100/routes_by_year.json?origin=ATL", "/t100/carriers/1"])
+def test_metas_crawlers_are_refused(ds, agent, path):
+    r = get(ds, path, headers={"user-agent": agent})
+    assert r.status_code == 403 and "crawler" in r.text
+
+
+def test_metas_crawlers_can_read_robots_txt(ds):
+    assert get(ds, "/robots.txt", headers={"user-agent": META[0]}).status_code == 200
+
+
+@pytest.mark.parametrize("agent", ["facebookexternalhit/1.1", "Mozilla/5.0 (Macintosh) Firefox/140.0", "Googlebot/2.1"])
+def test_link_previews_browsers_and_other_crawlers_are_not_refused(ds, agent):
+    assert get(ds, "/t100/routes_by_year.json?origin=ATL", headers={"user-agent": agent}).status_code == 200
+
+
+def test_a_local_server_without_the_guard_setting_allows_metas_crawlers(ds, monkeypatch):
+    monkeypatch.delenv("T100_GUARD")
+    assert get(ds, "/t100/routes_by_year.json?origin=ATL", headers={"user-agent": META[0]}).status_code == 200
+
+
+def shed(paths, fail=False, lookups=None):
+    """Hold each of paths' requests open inside the app in turn, and return the status each got: 200 if it reached the app."""
+    import asyncio
+    from plugins.t100_guard import asgi_wrapper
+
+    async def run():
+        release = asyncio.Event()
+
+        async def app(scope, receive, send):
+            await release.wait()
+            if fail:
+                raise RuntimeError("query failed")
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        from types import SimpleNamespace
+        guard = asgi_wrapper(SimpleNamespace(_t100_lookups=lookups))(app)
+
+        async def request(path, seen):
+            async def send(message):
+                if message["type"] == "http.response.start":
+                    seen.update(status=message["status"], headers=dict(message["headers"]))
+            try:
+                await guard({"type": "http", "path": path, "query_string": b"", "headers": []}, None, send)
+            except RuntimeError:
+                seen["status"] = "raised"
+
+        async def batch(batch_paths):
+            release.clear()
+            results, tasks = [], []
+            for path in batch_paths:
+                results.append({})
+                tasks.append(asyncio.create_task(request(path, results[-1])))
+                await asyncio.sleep(0.01)
+            release.set()
+            await asyncio.gather(*tasks)
+            return results
+
+        return [await batch(group) for group in paths]
+
+    return asyncio.run(run())
+
+
+@pytest.fixture
+def two_at_a_time(monkeypatch):
+    monkeypatch.setenv("T100_GUARD", "1")
+    monkeypatch.setenv("T100_MAX_IN_FLIGHT", "2")
+    monkeypatch.setattr("plugins.t100_guard.WAIT_SECONDS", 0)
+
+
+def test_a_request_over_the_limit_is_served_if_a_slot_frees_while_it_waits(two_at_a_time, monkeypatch):
+    monkeypatch.setattr("plugins.t100_guard.WAIT_SECONDS", 2)
+    [results] = shed([["/a", "/b", "/c"]])  # all held until the third has arrived, then let go
+    assert [r["status"] for r in results] == [200, 200, 200]
+
+
+def test_requests_over_the_limit_get_an_uncacheable_503(two_at_a_time):
+    [results] = shed([["/airports/ATL", "/t100/route.json", "/airports/ATL/LHR", "/"]])
+    assert [r["status"] for r in results] == [200, 200, 503, 503]
+    assert results[2]["headers"][b"retry-after"] == b"30"
+    assert results[2]["headers"][b"cache-control"] == b"no-store"
+
+
+def test_static_files_and_robots_are_neither_counted_nor_refused(two_at_a_time):
+    [results] = shed([["/static/a.js", "/robots.txt", "/-/static/app.css", "/airports/ATL", "/airports/LAX", "/static/b.js"]])
+    assert [r["status"] for r in results] == [200] * 6
+
+
+def test_slots_come_back_when_requests_finish(two_at_a_time):
+    assert [[r["status"] for r in batch] for batch in shed([["/a", "/b", "/c"], ["/d", "/e", "/f"]])] == [[200, 200, 503]] * 2
+
+
+def test_slots_come_back_when_requests_fail(two_at_a_time):
+    assert [[r["status"] for r in batch] for batch in shed([["/a", "/b"], ["/c", "/d"]], fail=True)] == [["raised"] * 2] * 2
+
+
+def test_a_limit_of_zero_turns_shedding_off(two_at_a_time, monkeypatch):
+    monkeypatch.setenv("T100_MAX_IN_FLIGHT", "0")
+    assert [r["status"] for r in shed([["/a"] * 10])[0]] == [200] * 10
+
+
+def test_a_local_server_without_the_guard_setting_does_not_shed(two_at_a_time, monkeypatch):
+    monkeypatch.delenv("T100_GUARD")
+    assert [r["status"] for r in shed([["/a"] * 10])[0]] == [200] * 10
+
+
+@pytest.mark.parametrize("path", ["/airports/OLH/ADQ", "/airports/SFO/LHR/2019", "/airports/SFO/LHR/2019/table", "/airports/VCE/LGA/table",
+                                  "/airports/PSC/destinations", "/airports/PSC/changes", "/airports/ACV/globe"])
+def test_pages_drawn_from_memory_have_their_own_limit(two_at_a_time, monkeypatch, path):
+    import sys
+    sys.path.insert(0, "plugins")
+    monkeypatch.setattr("plugins.t100_guard.MAX_IN_MEMORY", 3)
+    busy = ["/t100/route.json"] * 2
+    [results] = shed([busy + [path] * 4], lookups=object())
+    assert [r["status"] for r in results] == [200, 200, 200, 200, 200, 503]
+
+
+@pytest.mark.parametrize("path", ["/airports/PSC", "/airports/cities/30980/30397", "/airports/europe/LHR/DXB", "/t100/route.json"])
+def test_pages_that_query_stay_under_the_main_limit(two_at_a_time, path):
+    [results] = shed([[path] * 3], lookups=object())
+    assert [r["status"] for r in results] == [200, 200, 503]
+
+
+def test_until_the_lookups_are_ready_every_page_is_under_the_main_limit(two_at_a_time):
+    [results] = shed([["/airports/OLH/ADQ"] * 3])
+    assert [r["status"] for r in results] == [200, 200, 503]

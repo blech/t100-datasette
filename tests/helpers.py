@@ -98,13 +98,13 @@ def make_datasette(db_path, settings=None):
     )
 
 
-async def _get(ds, path):
+async def _get(ds, path, headers=None):
     await ds.invoke_startup()
-    return await ds.client.get(path)
+    return await ds.client.get(path, headers=headers)
 
 
-def get(ds, path):
-    return asyncio.run(_get(ds, path))
+def get(ds, path, headers=None):
+    return asyncio.run(_get(ds, path, headers))
 
 
 def get_json(ds, path):
