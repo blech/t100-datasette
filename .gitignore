@@ -38,5 +38,8 @@ explore/cubes.duckdb
 static/dist/
 node_modules/
 
-# Outputs
+# Book outputs
 book/out/
+
+# LLM tooling
+.antigravitycli
