@@ -11,7 +11,8 @@ them: it fetches a page to draw the preview when someone shares a link.
 
 Load is shed once MAX_IN_FLIGHT requests are being served (T100_MAX_IN_FLIGHT changes it, 0 turns it off): another waits up
 to WAIT_SECONDS for one to finish, so a page's own burst of chart queries gets through, and then gets a 503. Datasette runs SQL on three threads, so without this a scraper's requests queue for minutes, faster than they
-are served. Static files and /robots.txt don't count and are never refused.
+are served. Static files and /robots.txt don't count and are never refused. Route pages and an airport's destinations, changes
+and globe pages are drawn from memory once t100_lookups is ready, so they don't wait for SQL and have a higher limit of their own.
 
 Only the public server needs this: serve_public.sh sets T100_GUARD=1. A local `datasette .` leaves it off, so facets and paging work."""
 import asyncio
@@ -22,6 +23,11 @@ from urllib.parse import parse_qs
 
 from datasette import hookimpl
 from datasette.utils.asgi import Response
+
+
+def ready(datasette):
+    from t100_lookups import ready as lookups_ready  # imported late: it is loaded as a plugin of its own
+    return lookups_ready(datasette)
 
 TABLE = re.compile(r"^/(t100|t_avia)/[^/]+(\.json|\.csv)?$")  # a table or canned query, not a row page, in either database
 EXPENSIVE = ("_next", "_facet")  # a parameter name starts with one of these
@@ -34,6 +40,9 @@ ROBOTS = "".join(f"User-agent: {agent}\n" for agent in BLOCKED_AGENTS) + "Disall
 
 MAX_IN_FLIGHT = 6
 WAIT_SECONDS = 2.0
+MAX_IN_MEMORY = 30
+CODE = "[A-Z0-9]{3,4}"
+IN_MEMORY = re.compile(rf"^/airports/{CODE}/(destinations|changes|globe|{CODE}(/\d{{4}})?(/table)?)$")
 UNLIMITED = ("/static/", "/-/static/", "/-/static-plugins/", "/robots.txt", "/favicon.ico")
 BUSY = "The site is very busy at the moment. Please try again in a minute.\n"
 
@@ -59,10 +68,9 @@ def is_expensive(path, query_string):
 @hookimpl
 def asgi_wrapper(datasette):
     def wrap(app):
-        in_flight = 0
+        in_flight = {False: 0, True: 0}  # by whether the page is drawn from memory
 
         async def guard(scope, receive, send):
-            nonlocal in_flight
             if os.environ.get("T100_GUARD") and scope["type"] == "http" and is_blocked(scope):
                 await Response.text(BLOCKED_REFUSAL, status=403).asgi_send(send)
                 return
@@ -70,20 +78,23 @@ def asgi_wrapper(datasette):
                 await Response.text(REFUSAL, status=403).asgi_send(send)
                 return
             limit = max_in_flight()
+            in_memory = scope["type"] == "http" and bool(IN_MEMORY.match(scope["path"])) and ready(datasette) is not None
+            if in_memory and limit:
+                limit = MAX_IN_MEMORY
             if not (os.environ.get("T100_GUARD") and limit and scope["type"] == "http") or scope["path"].startswith(UNLIMITED):
                 await app(scope, receive, send)
                 return
             deadline = time.monotonic() + WAIT_SECONDS
-            while in_flight >= limit and time.monotonic() < deadline:
+            while in_flight[in_memory] >= limit and time.monotonic() < deadline:
                 await asyncio.sleep(0.05)
-            if in_flight >= limit:
+            if in_flight[in_memory] >= limit:
                 await Response.text(BUSY, status=503, headers={"retry-after": "30", "cache-control": "no-store"}).asgi_send(send)
                 return
-            in_flight += 1
+            in_flight[in_memory] += 1
             try:
                 await app(scope, receive, send)
             finally:
-                in_flight -= 1
+                in_flight[in_memory] -= 1
 
         return guard
 

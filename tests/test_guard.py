@@ -103,7 +103,7 @@ def test_a_local_server_without_the_guard_setting_allows_metas_crawlers(ds, monk
     assert get(ds, "/t100/routes_by_year.json?origin=ATL", headers={"user-agent": META[0]}).status_code == 200
 
 
-def shed(paths, fail=False):
+def shed(paths, fail=False, lookups=None):
     """Hold each of paths' requests open inside the app in turn, and return the status each got: 200 if it reached the app."""
     import asyncio
     from plugins.t100_guard import asgi_wrapper
@@ -118,7 +118,8 @@ def shed(paths, fail=False):
             await send({"type": "http.response.start", "status": 200, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        guard = asgi_wrapper(None)(app)
+        from types import SimpleNamespace
+        guard = asgi_wrapper(SimpleNamespace(_t100_lookups=lookups))(app)
 
         async def request(path, seen):
             async def send(message):
@@ -186,3 +187,25 @@ def test_a_limit_of_zero_turns_shedding_off(two_at_a_time, monkeypatch):
 def test_a_local_server_without_the_guard_setting_does_not_shed(two_at_a_time, monkeypatch):
     monkeypatch.delenv("T100_GUARD")
     assert [r["status"] for r in shed([["/a"] * 10])[0]] == [200] * 10
+
+
+@pytest.mark.parametrize("path", ["/airports/OLH/ADQ", "/airports/SFO/LHR/2019", "/airports/SFO/LHR/2019/table", "/airports/VCE/LGA/table",
+                                  "/airports/PSC/destinations", "/airports/PSC/changes", "/airports/ACV/globe"])
+def test_pages_drawn_from_memory_have_their_own_limit(two_at_a_time, monkeypatch, path):
+    import sys
+    sys.path.insert(0, "plugins")
+    monkeypatch.setattr("plugins.t100_guard.MAX_IN_MEMORY", 3)
+    busy = ["/t100/route.json"] * 2
+    [results] = shed([busy + [path] * 4], lookups=object())
+    assert [r["status"] for r in results] == [200, 200, 200, 200, 200, 503]
+
+
+@pytest.mark.parametrize("path", ["/airports/PSC", "/airports/cities/30980/30397", "/airports/europe/LHR/DXB", "/t100/route.json"])
+def test_pages_that_query_stay_under_the_main_limit(two_at_a_time, path):
+    [results] = shed([[path] * 3], lookups=object())
+    assert [r["status"] for r in results] == [200, 200, 503]
+
+
+def test_until_the_lookups_are_ready_every_page_is_under_the_main_limit(two_at_a_time):
+    [results] = shed([["/airports/OLH/ADQ"] * 3])
+    assert [r["status"] for r in results] == [200, 200, 503]
