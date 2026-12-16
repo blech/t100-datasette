@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countrySlug, countryHref, cityHref, splitAirports, sumOf, lowerFirst, yearLabel, groupCities, matrixSearch, tableHref, topBy, parseState, toSearch, TABLE_PATHS, SORTS, sortLabels, airportHref, loadFactor } from '../src/table.js';
+import { countrySlug, countryHref, cityHref, splitAirports, sumOf, lowerFirst, yearLabel, groupCities, matrixSearch, tableHref, topBy, parseState, toSearch, TABLE_PATHS, SORTS, sortLabels, airportHref, loadFactor, withConnecting, connectingOf, effectiveSort } from '../src/table.js';
 
 test('topBy sorts descending by the chosen measure and keeps the top n', () => {
   const rows = [
@@ -168,4 +168,33 @@ test('a country link carries the sort, as an airport link does, and the country 
   assert.equal(countryHref('United Kingdom', { year: 2019, dir: 'out', sort: 'passengers' }, 2025), '/airports/countries/united-kingdom?year=2019&dir=out');
   assert.equal(countriesHref({ year: 2019, dir: 'in', sort: 'deps' }, 2025), '/airports/countries?year=2019&sort=deps&dir=in');
   assert.equal(countriesHref({ year: 2025, dir: '', sort: 'passengers' }, 2025), '/airports/countries');
+});
+
+test('withConnecting adds each airport\'s share by code, and direct passengers only for domestic flights', () => {
+  const conn = [{ origin: 'ATL', connecting_pct: 55, sample_boardings: 10 }];
+  const rows = [{ airport: 'ATL', passengers: 1000 }, { airport: 'XYZ', passengers: 9 }];
+  assert.deepEqual(withConnecting(rows, conn, true), [{ airport: 'ATL', passengers: 1000, connecting_pct: 55, direct: 450 }, { airport: 'XYZ', passengers: 9, connecting_pct: null, direct: null }]);
+  assert.deepEqual(withConnecting(rows, conn, false).map((r) => r.direct), [null, null]);
+});
+test('a city\'s connecting share weights its airports by passengers; its direct passengers add up', () => {
+  const rows = withConnecting([
+    { airport: 'DCA', market_id: '30852', city: 'Washington, DC', passengers: 300 },
+    { airport: 'IAD', market_id: '30852', city: 'Washington, DC', passengers: 100 },
+    { airport: 'XYZ', passengers: 9 },
+  ], [{ origin: 'DCA', connecting_pct: 10 }, { origin: 'IAD', connecting_pct: 50 }], true);
+  const cities = groupCities(rows);
+  const dc = cities.find((c) => c.key === '30852');
+  assert.equal(dc.connecting_pct, 20);
+  assert.equal(dc.direct, 320);
+  assert.deepEqual(connectingOf([{ passengers: 5 }]), { connecting_pct: null, direct: null });
+  assert.equal(cities.find((c) => c.key === 'solo:XYZ').connecting_pct, null);
+});
+test('direct is a US sort the address keeps; without its figures the table ranks by passengers', () => {
+  assert.equal(parseState('?sort=direct', 1990, 2025).sort, 'direct');
+  assert.equal(parseState('?sort=direct&region=abroad', 1990, 2025).sort, 'passengers');
+  assert.equal(toSearch({ year: 2025, sort: 'direct', group: 'airport' }, 2025), '?sort=direct');
+  assert.equal(airportHref('ATL', 'direct'), '/airports/ATL');
+  assert.equal(effectiveSort('direct', [{ direct: null }]), 'passengers');
+  assert.equal(effectiveSort('direct', [{ direct: 3 }]), 'direct');
+  assert.equal(effectiveSort('deps', []), 'deps');
 });

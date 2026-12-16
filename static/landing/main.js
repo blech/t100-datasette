@@ -1,7 +1,7 @@
 import { queryUrl, fetchRows } from '/static/globe/src/api.js';
 import { setDataLink } from '/static/common/datalink.js';
 import { replaceSearch } from '/static/nav/src/state.js';
-import { sortLabels, lowerFirst, topBy, parseState, toSearch, TABLE_PATHS, airportHref, loadFactor, matrixSearch, groupCities, yearLabel, countryHref, cityHref, splitAirports, sumOf } from './src/table.js';
+import { sortLabels, lowerFirst, topBy, parseState, toSearch, TABLE_PATHS, airportHref, loadFactor, matrixSearch, groupCities, yearLabel, countryHref, cityHref, splitAirports, sumOf, withConnecting, connectingOf, effectiveSort } from './src/table.js';
 import { exactCount } from '/static/common/numbers.js';
 import { splitSmall, othersLabel } from '/static/common/small.js';
 import { cell, countCell, tonsCell, percentCell, link } from './src/cells.js';
@@ -14,6 +14,7 @@ const state = parseState(location.search, minYear, maxYear, location.pathname); 
 const $ = (id) => document.getElementById(id);
 
 let rows = [];
+let hasConnecting = false; // the airport_connecting query needs a table built locally from the ticket samples; without it, no columns
 let airportInfo = new Map(); // code -> name, ICAO code and city, for the hovers; until it loads they show the code alone
 const open = new Set(); // the cities opened to list their airports
 let loadSeq = 0;
@@ -25,11 +26,22 @@ const word = lowerFirst(labels.deps);
 $('dir').addEventListener('change', (e) => setDir(e.target.value));
 
 function render() {
+  // Connecting for the US airports and cities when the table is there; Direct (est.) only for domestic flights (see withConnecting)
+  const showConnecting = hasConnecting && !abroad;
+  const showDirect = showConnecting && state.service === 'domestic';
+  $('connecting-col').hidden = !showConnecting;
+  $('direct-col').hidden = !showDirect;
+  $('connecting-note').hidden = !showConnecting;
+  const connectingCells = (r) => [
+    ...(showConnecting ? [percentCell(r.connecting_pct ?? null)] : []),
+    ...(showDirect ? [r.direct == null ? cell('–', 'num') : countCell(r.direct, 'direct passengers (estimate)')] : []),
+  ];
+  const sort = effectiveSort(state.sort, rows); // ranking by direct passengers needs their figures: without them, by passengers
   for (const th of document.querySelectorAll('th[data-sort]')) {
-    if (th.dataset.sort === state.sort) th.setAttribute('aria-sort', 'descending');
+    if (th.dataset.sort === sort) th.setAttribute('aria-sort', 'descending');
     else th.removeAttribute('aria-sort');
   }
-  $('heading').textContent = `Busiest ${{ city: 'cities', country: 'countries' }[state.group] || 'airports'}${abroad ? ' abroad' : ''} by ${lowerFirst(labels[state.sort])}, ${yearLabel(state.year, minYear, maxYear)}${state.service === 'all' ? '' : `, ${state.service} flights`}`;
+  $('heading').textContent = `Busiest ${{ city: 'cities', country: 'countries' }[state.group] || 'airports'}${abroad ? ' abroad' : ''} by ${lowerFirst(labels[sort])}, ${yearLabel(state.year, minYear, maxYear)}${state.service === 'all' ? '' : `, ${state.service} flights`}`;
   const body = document.querySelector('#airports tbody');
   body.replaceChildren();
   body.parentElement.classList.remove('no-codes');
@@ -44,26 +56,26 @@ function render() {
     const more = cell('', 'more');
     more.append(link(`/airports/${encodeURIComponent(r.airport)}/globe${state.year === 'all' ? '' : `?year=${state.year}`}`, 'Map →')); // all years: the map's latest
     tr.append(rankCell(rank), code, cell(r.city || '', 'city'), countCell(r.passengers, 'passengers'), countCell(r.deps, word),
-      percentCell(loadFactor(r)), cell(exactCount(r.dests), 'num'), tonsCell(r.freight), more);
+      percentCell(loadFactor(r)), ...connectingCells(r), cell(exactCount(r.dests), 'num'), tonsCell(r.freight), more);
     return tr;
   };
   // the airports under a country beyond the busiest few: one row adding them up, to the country's page
   const othersRow = (c, others, href) => {
     const tr = document.createElement('tr');
     tr.className = 'member others';
-    const total = sumOf(others);
+    const total = { ...sumOf(others), ...connectingOf(others) };
     const more = cell('', 'more');
     if (href) more.append(link(href, 'All →'));
     tr.append(rankCell(), cell('', 'code'), cell(othersLabel(others.length), 'city'), countCell(total.passengers, 'passengers'), countCell(total.deps, word),
-      percentCell(loadFactor(total)), cell('', 'num'), tonsCell(total.freight), more);
+      percentCell(loadFactor(total)), ...connectingCells(total), cell('', 'num'), tonsCell(total.freight), more);
     return tr;
   };
   if (state.group === 'airport') {
-    topBy(rows, state.sort, state.n).forEach((r, i) => body.append(airportRow(r, false, i + 1)));
+    topBy(rows, sort, state.n).forEach((r, i) => body.append(airportRow(r, false, i + 1)));
     return;
   }
   // a city's row: a ▸ that opens it, its name, and its airports' totals (destinations counted once for the city)
-  const groups = topBy(groupCities(rows, state.group), state.sort, state.n);
+  const groups = topBy(groupCities(rows, state.group), sort, state.n);
   // with every group closed the airport column is empty, so it goes; the ▸ lives beside the rank
   body.parentElement.classList.toggle('no-codes', !groups.some((c) => open.has(c.key)));
   for (const [i, c] of groups.entries()) {
@@ -85,7 +97,7 @@ function render() {
     else name.textContent = c.name;
     name.title = tip;
     tr.append(rank, cell('', 'code'), name, countCell(c.passengers, 'passengers'), countCell(c.deps, word), percentCell(loadFactor(c)),
-      cell(exactCount(c.dests), 'num'), tonsCell(c.freight), cell('', 'more'));
+      ...connectingCells(c), cell(exactCount(c.dests), 'num'), tonsCell(c.freight), cell('', 'more'));
     body.append(tr);
     if (!isOpen) continue;
     // a country lists its busiest airports and adds up the rest, its page having them all; a city lists the airports that are
@@ -113,9 +125,14 @@ async function load() {
   const id = ++loadSeq;
   $('status').textContent = 'Loading…';
   try {
-    const res = await fetchRows(queryUrl('top_airports', queryParams()));
+    // the connecting figures are a year at a time and only in the US; a failed query means the table isn't in this database
+    const [res, conn] = await Promise.all([
+      fetchRows(queryUrl('top_airports', queryParams())),
+      abroad ? null : fetchRows(queryUrl('airport_connecting', { year: state.year === 'all' ? '' : state.year })).catch(() => null),
+    ]);
     if (id !== loadSeq) return;
-    rows = res.rows;
+    hasConnecting = conn !== null;
+    rows = hasConnecting ? withConnecting(res.rows, conn.rows, state.service === 'domestic') : res.rows;
     $('status').textContent = rows.length ? '' : `No data for ${yearLabel(state.year, minYear, maxYear)}.`;
   } catch (err) {
     if (id !== loadSeq) return;

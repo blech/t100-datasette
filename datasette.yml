@@ -68,6 +68,18 @@ databases:
             DESC
           LIMIT 100;
 
+      # the busiest-airports table's Connecting and Direct (est.) columns. airport_connecting_year is built locally from the DB1B and
+      # DB1C ticket samples (scripts/airport_connecting.sql) and is not in schema.sql: without it this query fails and the page
+      # leaves the columns out
+      airport_connecting:
+        title: "Connecting passengers at US airports"
+        description: "One row per US airport for one year (2010 on): the share of domestic itinerary boardings there that were connections (changing planes mid-trip), estimated from BTS's DB1B and DB1C ticket samples, and how many sampled boardings it rests on. Itineraries touching a foreign airport are not in the samples. All years (or empty) returns nothing."
+        sql: |
+          SELECT origin, connecting_pct, sample_boardings
+          FROM airport_connecting_year
+          WHERE :year NOT IN ('', 'all') AND year = CAST(:year AS integer)
+          ORDER BY origin
+
       top_airports:
         title: "Busiest US airports in a year or all years"
         description: "One row per US airport: its flights both ways (or set dir to out for departures, in for arrivals), seats, passengers, freight, other airports flown to or from at least 24 times both ways or 12 one way (in some year, for all years), and its BTS city market with the market's own count (abroad, also its country and the country's own count). Leave year empty for all years. Set region to abroad for the airports outside the US instead, ranked by their flights to and from the US (all of those are international, so domestic finds none). Set service to domestic or international for the flights in that BTS file, with destinations counting the routes the matrices call that (empty or all counts everything)."

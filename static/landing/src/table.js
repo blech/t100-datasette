@@ -2,13 +2,40 @@ import { countWord, abroadCountWord } from '../../common/direction.js';
 
 export const SORTS = { passengers: 'Passengers', deps: 'Departures', dests: 'Destinations', freight: 'Freight' };
 // the same, with the flight count named for the direction counted
-export const sortLabels = (dir, abroad = false) => ({ ...SORTS, deps: (abroad ? abroadCountWord : countWord)(dir) });
+export const sortLabels = (dir, abroad = false) => ({ ...SORTS, ...DIRECT, deps: (abroad ? abroadCountWord : countWord)(dir) });
+// the US table's extra sort: domestic passengers less the connecting share (withConnecting), with domestic flights only
+export const DIRECT = { direct: 'Direct passengers (estimate)' };
+// the sort the table ranks by: direct needs its figures, and without them (all flights, abroad, all years, before 2010) it is passengers
+export const effectiveSort = (sort, rows) => (sort === 'direct' && !rows.some((r) => r.direct != null) ? 'passengers' : sort);
 
 // a label in the middle of a sentence (not the "US" in it)
 export const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
 // passengers as a percentage of seats, or null with no seats (an all-freight airport)
 export const loadFactor = (r) => (Number(r.seats) > 0 ? (Number(r.passengers) / Number(r.seats)) * 100 : null);
+
+// The share of an airport's domestic boardings that are connections, from the airport_connecting query (the ticket samples, a
+// year at a time, 2010 on), or null without one. With domestic flights chosen, its direct passengers are its passengers less that
+// share; with all flights the share says nothing about the international passengers among them, so there is no estimate.
+export const withConnecting = (rows, connecting, domestic) => {
+  const by = new Map(connecting.map((c) => [c.origin, Number(c.connecting_pct)]));
+  return rows.map((r) => {
+    const pct = by.has(r.airport) ? by.get(r.airport) : null;
+    const direct = domestic && pct !== null ? Math.round((Number(r.passengers) || 0) * (1 - pct / 100)) : null;
+    return { ...r, connecting_pct: pct, direct };
+  });
+};
+// a group's share, its airports' shares weighted by their passengers (those with a share), and its direct passengers, its airports'
+// own added up; null where none of them has one
+export function connectingOf(airports) {
+  const known = airports.filter((a) => a.connecting_pct != null);
+  const weight = known.reduce((n, a) => n + (Number(a.passengers) || 0), 0);
+  const direct = airports.some((a) => a.direct != null) ? airports.reduce((n, a) => n + (a.direct ?? 0), 0) : null;
+  return {
+    connecting_pct: weight > 0 ? known.reduce((n, a) => n + a.connecting_pct * (Number(a.passengers) || 0), 0) / weight : null,
+    direct,
+  };
+}
 
 // descending by `key`, ties by airport code; does not modify `rows`
 export function topBy(rows, key, n) {
@@ -38,7 +65,7 @@ export function parseState(search, minYear, maxYear, path = '/airports') {
     n: ROW_COUNTS.includes(n) ? n : DEFAULT_ROWS,
     service: region === 'us' && SERVICES.includes(q.get('service')) ? q.get('service') : 'all', // abroad, every flight is international
     year: q.get('year') === 'all' ? 'all' : Number.isFinite(year) && year >= minYear && year <= maxYear ? year : maxYear,
-    sort: Object.hasOwn(SORTS, sort) ? sort : 'passengers',
+    sort: Object.hasOwn(SORTS, sort) || (sort === 'direct' && region === 'us') ? sort : 'passengers',
     group,
   };
 }
@@ -107,7 +134,7 @@ export function groupCities(rows, by = 'city') {
       carried.set(name, (carried.get(name) || 0) + (Number(a.passengers) || Number(a.deps) || 0));
     }
     const name = by === 'country' && airports[0].country ? airports[0].country : [...carried].sort((x, y) => y[1] - x[1])[0][0];
-    return { ...c, airports, airport: airports[0].airport, name };
+    return { ...c, ...connectingOf(airports), airports, airport: airports[0].airport, name };
   });
 }
 
@@ -144,4 +171,4 @@ export function splitAirports(airports, shown = SHOWN_IN_COUNTRY) {
 export const sumOf = (rows) => Object.fromEntries(['passengers', 'deps', 'seats', 'freight'].map((k) => [k, rows.reduce((n, r) => n + (Number(r[k]) || 0), 0)]));
 
 export const airportHref = (code, sort) =>
-  `/airports/${encodeURIComponent(code)}${sort === 'passengers' || sort === 'dests' ? '' : `?measure=${sort}`}`;
+  `/airports/${encodeURIComponent(code)}${['passengers', 'dests', 'direct'].includes(sort) ? '' : `?measure=${sort}`}`;
