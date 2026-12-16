@@ -5,7 +5,8 @@ BASE="${1:-https://blech-datasette-t100.fly.dev}"
 failed=0
 
 check() {  # check <expected status> <path> [text the body must contain]
-  status=$(curl -s -o /tmp/smoke_body -w "%{http_code}" --retry 8 --retry-delay 5 --retry-all-errors --max-time 30 "$BASE$2")
+  # as a link on the site would ask: the data pages are refused to requests from anywhere else
+  status=$(curl -s -o /tmp/smoke_body -w "%{http_code}" -H "Referer: ${referer-$BASE/}" --retry 8 --retry-delay 5 --retry-all-errors --max-time 30 "$BASE$2")
   if [ "$status" != "$1" ]; then
     echo "FAIL $2: expected $1, got $status"; failed=1; return
   fi
@@ -115,5 +116,7 @@ check 403 "/t_avia/-/query.json?sql=select+1"
 check 403 /t_avia.db
 check 403 "/t100/-/query.json?sql=select+1"
 check 403 /t100.db
+referer="" check 403 "/t100/routes_by_year.json?origin=SFO"
+referer="https://example.com/" check 403 "/t100/route?origin=SFO&dest=LHR"
 
 exit $failed

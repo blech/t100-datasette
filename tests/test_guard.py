@@ -1,7 +1,15 @@
 import pytest
 
-from tests.helpers import add_segments, file_airports, get, make_datasette
+from tests import helpers
+from tests.helpers import add_segments, file_airports, make_datasette
 from tests.test_routes_by_year import seg
+
+ON_SITE = {"sec-fetch-site": "same-origin"}
+
+
+def get(ds, path, headers=None):
+    """A request as one of the site's own pages makes it."""
+    return helpers.get(ds, path, {**ON_SITE, **(headers or {})})
 
 TABLES = ["t100_domestic", "t100_international", "family_year", "openflights_airports", "aircraft_group_band_year"]
 
@@ -126,7 +134,7 @@ def shed(paths, fail=False, lookups=None):
                 if message["type"] == "http.response.start":
                     seen.update(status=message["status"], headers=dict(message["headers"]))
             try:
-                await guard({"type": "http", "path": path, "query_string": b"", "headers": []}, None, send)
+                await guard({"type": "http", "path": path, "query_string": b"", "headers": [(b"sec-fetch-site", b"same-origin")]}, None, send)
             except RuntimeError:
                 seen["status"] = "raised"
 
@@ -209,3 +217,45 @@ def test_pages_that_query_stay_under_the_main_limit(two_at_a_time, path):
 def test_until_the_lookups_are_ready_every_page_is_under_the_main_limit(two_at_a_time):
     [results] = shed([["/airports/OLH/ADQ"] * 3])
     assert [r["status"] for r in results] == [200, 200, 503]
+
+
+DATA_PATHS = ["/t100/routes_by_year.json?origin=ATL", "/t100/routes_by_year.csv?origin=ATL", "/t100/routes_by_year?origin=ATL&_hide_sql=1",
+              "/t100/t100_domestic", "/t100/family_year/2019,Boeing%20737", "/t_avia/route_by_month.json?origin=LHR", "/%74100/routes_by_year.json?origin=ATL"]
+
+
+@pytest.mark.parametrize("path", DATA_PATHS)
+@pytest.mark.parametrize("headers", [{}, {"sec-fetch-site": "none"}, {"sec-fetch-site": "cross-site"}, {"referer": "https://example.com/t100/"},
+                                     {"referer": "http://localhost.example.com/"}, {"referer": "http://[broken"}])
+def test_data_requests_from_off_the_site_are_refused(ds, path, headers):
+    r = helpers.get(ds, path, headers)
+    assert r.status_code == 403
+    assert r.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("headers", [{"sec-fetch-site": "same-origin"}, {"referer": "http://localhost/airports/ATL"}])
+@pytest.mark.parametrize("path", ["/t100/routes_by_year.json?origin=ATL&_shape=objects", "/t100/routes_by_year.csv?origin=ATL", "/t100/t100_domestic"])
+def test_data_requests_from_the_sites_own_pages_are_served(ds, path, headers):
+    assert helpers.get(ds, path, headers).status_code == 200
+
+
+def test_a_browser_arriving_cold_gets_a_link_to_the_data(ds):
+    r = helpers.get(ds, '/t100/routes_by_year?origin=ATL&_hide_sql=1&x="><script>', {"accept": "text/html,*/*"})
+    assert r.status_code == 403 and r.headers["content-type"].startswith("text/html")
+    assert 'href="/t100/routes_by_year?origin=ATL&amp;_hide_sql=1&amp;x=' in r.text
+    assert "<script>" not in r.text
+
+
+@pytest.mark.parametrize("ext", [".json", ".csv"])
+def test_an_export_arriving_cold_gets_plain_text(ds, ext):
+    r = helpers.get(ds, f"/t100/routes_by_year{ext}?origin=ATL", {"accept": "text/html,*/*"})
+    assert r.status_code == 403 and r.headers["content-type"].startswith("text/plain")
+
+
+@pytest.mark.parametrize("path", ["/", "/airports/ATL", "/about", "/robots.txt"])
+def test_the_sites_own_pages_need_no_referrer(ds, path):
+    assert helpers.get(ds, path).status_code != 403
+
+
+def test_a_local_server_without_the_guard_setting_serves_data_to_anyone(ds, monkeypatch):
+    monkeypatch.delenv("T100_GUARD")
+    assert helpers.get(ds, "/t100/routes_by_year.json?origin=ATL").status_code == 200
