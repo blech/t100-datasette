@@ -4,7 +4,7 @@ import { replaceSearch } from '/static/nav/src/state.js';
 import { sortLabels, lowerFirst, topBy, parseState, toSearch, TABLE_PATHS, airportHref, loadFactor, matrixSearch, groupCities, yearLabel, countryHref, cityHref, splitAirports, sumOf } from './src/table.js';
 import { exactCount } from '/static/common/numbers.js';
 import { splitSmall, othersLabel } from '/static/common/small.js';
-import { cell, countCell, tonsCell, percentCell, link } from './src/cells.js';
+import { cell, nameCell, countCell, tonsCell, percentCell, link } from './src/cells.js';
 import { airportTip, groupTip } from '/static/charts/src/labels.js';
 import { parseDir, setDir } from '/static/common/direction.js';
 
@@ -33,7 +33,7 @@ function render() {
   const body = document.querySelector('#airports tbody');
   body.replaceChildren();
   body.parentElement.classList.remove('no-codes');
-  // an airport's row: its code (to its page), name, figures and map; under an opened city it's indented
+  // an airport's row: its code (to its page), name and place, figures and map; under an opened city it's indented
   // the position in the list, on a top-level row only: the airports opened under a city have none
   const rankCell = (rank) => cell(rank ? String(rank) : '', 'num rank');
   const airportRow = (r, member, rank) => {
@@ -43,7 +43,7 @@ function render() {
     code.append(link(airportHref(r.airport, state.sort), r.airport, airportTip(r.airport, airportInfo)));
     const more = cell('', 'more');
     more.append(link(`/airports/${encodeURIComponent(r.airport)}/globe${state.year === 'all' ? '' : `?year=${state.year}`}`, 'Map →')); // all years: the map's latest
-    tr.append(rankCell(rank), code, cell(r.city || '', 'city'), countCell(r.passengers, 'passengers'), countCell(r.deps, word),
+    tr.append(rankCell(rank), code, nameCell(airportInfo.get(r.airport)?.name, r.city), countCell(r.passengers, 'passengers'), countCell(r.deps, word),
       percentCell(loadFactor(r)), cell(exactCount(r.dests), 'num'), tonsCell(r.freight), more);
     return tr;
   };
