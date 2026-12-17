@@ -192,7 +192,7 @@ def test_assets_and_chart_data_are_not_logged_but_crawler_noise_is_tagged(site, 
     ds = make_datasette(site)
     bot = {"user-agent": "python-requests/2.31"}
     fetch(ds, "/static/nav/main.js")
-    fetch(ds, "/t100/routes_by_year.json?origin=ATL&_shape=objects", {"sec-fetch-site": "same-origin"})  # as a chart asks
+    fetch(ds, "/t100/routes_by_year.json?origin=ATL&_shape=objects", {"cookie": "t100_js=1"})  # as a chart asks
     fetch(ds, "/t100/t100_international?_next=5", bot)
     fetch(ds, "/airports/ATL", bot)
     got = [line.split("\t") for line in lines(log)]

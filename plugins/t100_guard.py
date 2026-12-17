@@ -1,10 +1,10 @@
 # plugins/t100_guard.py
 """Keep crawlers off the data pages, and keep the site up when they come anyway.
 
-Everything under /t100/ and /t_avia/ (tables, rows, canned queries and their JSON and CSV) is served only to requests made
-from the site's own pages, by Sec-Fetch-Site or Referer: the charts, and "view the data" links. Scrapers that walk those
-addresses from a list were about half of all requests in December 2026. A browser arriving cold gets a link to click, which
-makes the second request a same-origin one.
+Everything under /t100/ and /t_avia/ (tables, rows, canned queries and their JSON and CSV), and a city pair's page narrowed by
+a, b or year, is served only with the cookie an inline script on every page sets. A scraper walking those addresses was most
+of the traffic in December 2026. It sent a Referer from the site, so headers don't tell it apart, but it never ran a script.
+A browser arriving cold gets a link that sets the cookie as it's clicked. The server never sets the cookie itself.
 
 Following "next page" links (`_next=`) and facet counts (`_facet=`) through millions of rows saturates the machine and
 starves the site's own chart queries, and on the small rollup tables the combinations of facet values are an endless
@@ -25,7 +25,7 @@ import os
 import re
 import time
 from html import escape
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote
 
 from datasette import hookimpl
 from datasette.utils.asgi import Response
@@ -39,12 +39,15 @@ TABLE = re.compile(r"^/(t100|t_avia)/[^/]+(\.json|\.csv)?$")  # a table or canne
 EXPENSIVE = ("_next", "_facet")  # a parameter name starts with one of these
 REFUSAL = "Deep paging and facet counts are turned off on the public site. Use the first page, or a route or airport page.\n"
 DATA = ("/t100/", "/t_avia/")
-OFF_SITE = "This data is served to the pages of this site. Open the address in a browser to see it.\n"
+CITY_PAIR = re.compile(r"^/airports/cities/[0-9]{5}/[0-9]{5}$")
+NARROWING = {"a", "b", "year"}
+COOKIE = "t100_js=1"
+OFF_SITE = "This is served to browsers using the site. Open the address in a browser, with JavaScript and cookies on, to see it.\n"
 OFF_SITE_PAGE = """<!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta name="robots" content="noindex, nofollow"><title>Data</title>
-<p>This is one of the data pages behind <a href="/">the site</a>. To keep crawlers off them, they open with a click.</p>
-<p><a href="{href}" rel="nofollow">Show this data</a></p>
+<p>This is one of the data pages behind <a href="/">the site</a>. To keep crawlers off them, they open with a click, and need JavaScript and cookies.</p>
+<p><a href="{href}" rel="nofollow" onclick="document.cookie = 't100_js=1; path=/; max-age=31536000; SameSite=Lax'">Show this data</a></p>
 """
 BLOCKED_AGENTS = ("meta-externalagent", "meta-externalfetcher", "meta-webindexer", "FacebookBot")
 BLOCKED = re.compile("|".join(map(re.escape, BLOCKED_AGENTS)), re.IGNORECASE)
@@ -76,26 +79,25 @@ def header(scope, wanted):
     return next((value for name, value in scope.get("headers", []) if name == wanted), b"").decode("latin-1")
 
 
-def from_this_site(scope):
-    if header(scope, b"sec-fetch-site") == "same-origin":
+def has_cookie(scope):
+    return COOKIE in (part.strip() for part in header(scope, b"cookie").split(";"))
+
+
+def is_guarded(path, query_string):
+    if path.startswith(DATA):
         return True
-    try:
-        referrer = urlsplit(header(scope, b"referer")).hostname
-        own = urlsplit("//" + header(scope, b"host")).hostname
-    except ValueError:
-        return False
-    return bool(referrer) and referrer == own
+    return bool(CITY_PAIR.match(path)) and not NARROWING.isdisjoint(parse_qs(query_string, keep_blank_values=True))
 
 
 def off_site_refusal(scope):
-    """The response for a data request from off the site, or None if the request may go on."""
+    """The response for a guarded request without the cookie, or None if the request may go on."""
     raw = scope.get("raw_path", b"").decode("latin-1").split("?")[0]
     path = unquote(raw) if raw else scope["path"]  # Datasette routes on the raw path, so /%74100/ is /t100/
-    if not (path.startswith(DATA) or scope["path"].startswith(DATA)) or from_this_site(scope):
+    query = scope.get("query_string", b"").decode("latin-1")
+    if not (is_guarded(path, query) or is_guarded(scope["path"], query)) or has_cookie(scope):
         return None
     headers = {"cache-control": "no-store"}
     if "text/html" in header(scope, b"accept") and not path.endswith((".json", ".csv")):
-        query = scope.get("query_string", b"").decode("latin-1")
         href = (raw or scope["path"]) + (f"?{query}" if query else "")
         return Response.html(OFF_SITE_PAGE.format(href=escape(href)), status=403, headers=headers)
     return Response.text(OFF_SITE, status=403, headers=headers)

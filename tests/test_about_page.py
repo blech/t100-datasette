@@ -71,7 +71,7 @@ def test_quad_jets_are_described_as_including_six_engined_aircraft(ds):
 def test_the_privacy_section_says_what_is_and_is_not_recorded(ds):
     html = get(ds, "/about").text
     section = html.split('id="privacy"')[1]
-    for phrase in ["page", "referring site", "anonymous", "IP address", "cookies", "theme"]:
+    for phrase in ["page", "referring site", "anonymous", "IP address", "one cookie", "theme"]:
         assert phrase in section, phrase
 
 

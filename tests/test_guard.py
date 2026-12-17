@@ -4,7 +4,7 @@ from tests import helpers
 from tests.helpers import add_segments, file_airports, make_datasette
 from tests.test_routes_by_year import seg
 
-ON_SITE = {"sec-fetch-site": "same-origin"}
+ON_SITE = {"cookie": "t100_js=1"}
 
 
 def get(ds, path, headers=None):
@@ -134,7 +134,7 @@ def shed(paths, fail=False, lookups=None):
                 if message["type"] == "http.response.start":
                     seen.update(status=message["status"], headers=dict(message["headers"]))
             try:
-                await guard({"type": "http", "path": path, "query_string": b"", "headers": [(b"sec-fetch-site", b"same-origin")]}, None, send)
+                await guard({"type": "http", "path": path, "query_string": b"", "headers": [(b"cookie", b"t100_js=1")]}, None, send)
             except RuntimeError:
                 seen["status"] = "raised"
 
@@ -220,29 +220,46 @@ def test_until_the_lookups_are_ready_every_page_is_under_the_main_limit(two_at_a
 
 
 DATA_PATHS = ["/t100/routes_by_year.json?origin=ATL", "/t100/routes_by_year.csv?origin=ATL", "/t100/routes_by_year?origin=ATL&_hide_sql=1",
-              "/t100/t100_domestic", "/t100/family_year/2019,Boeing%20737", "/t_avia/route_by_month.json?origin=LHR", "/%74100/routes_by_year.json?origin=ATL"]
+              "/t100/t100_domestic", "/t100/family_year/2019,Boeing%20737", "/t_avia/route_by_month.json?origin=LHR", "/%74100/routes_by_year.json?origin=ATL",
+              "/airports/cities/30397/30194?a=ATL", "/airports/cities/30397/30194?b=DFW&year=2019", "/airports/cities/30397/30194?year=2019", "/airports/%63ities/30397/30194?a=ATL"]
 
 
+# a Referer and Sec-Fetch-Site cost a scraper nothing to send, and the one this is for sends them
 @pytest.mark.parametrize("path", DATA_PATHS)
-@pytest.mark.parametrize("headers", [{}, {"sec-fetch-site": "none"}, {"sec-fetch-site": "cross-site"}, {"referer": "https://example.com/t100/"},
-                                     {"referer": "http://localhost.example.com/"}, {"referer": "http://[broken"}])
-def test_data_requests_from_off_the_site_are_refused(ds, path, headers):
+@pytest.mark.parametrize("headers", [{}, {"referer": "http://localhost/airports/ATL"}, {"sec-fetch-site": "same-origin"},
+                                     {"cookie": "other=1"}, {"cookie": "not_t100_js=1"}, {"cookie": "t100_js="}])
+def test_requests_without_the_scripts_cookie_are_refused(ds, path, headers):
     r = helpers.get(ds, path, headers)
     assert r.status_code == 403
     assert r.headers["cache-control"] == "no-store"
 
 
-@pytest.mark.parametrize("headers", [{"sec-fetch-site": "same-origin"}, {"referer": "http://localhost/airports/ATL"}])
+@pytest.mark.parametrize("cookie", ["t100_js=1", "theme=dark; t100_js=1", "t100_js=1; other=x"])
 @pytest.mark.parametrize("path", ["/t100/routes_by_year.json?origin=ATL&_shape=objects", "/t100/routes_by_year.csv?origin=ATL", "/t100/t100_domestic"])
-def test_data_requests_from_the_sites_own_pages_are_served(ds, path, headers):
-    assert helpers.get(ds, path, headers).status_code == 200
+def test_requests_with_the_scripts_cookie_are_served(ds, path, cookie):
+    assert helpers.get(ds, path, {"cookie": cookie}).status_code == 200
 
 
-def test_a_browser_arriving_cold_gets_a_link_to_the_data(ds):
-    r = helpers.get(ds, '/t100/routes_by_year?origin=ATL&_hide_sql=1&x="><script>', {"accept": "text/html,*/*"})
+def test_a_city_pair_with_settings_is_served_with_the_cookie():
+    from plugins.t100_guard import off_site_refusal
+    scope = {"path": "/airports/cities/30397/30194", "query_string": b"a=ATL", "headers": [(b"cookie", b"t100_js=1")]}
+    assert off_site_refusal(scope) is None
+
+
+@pytest.mark.parametrize("path, query", [("/airports/cities/30397/30194", b""), ("/airports/cities/30397/30194", b"measure=freight"),
+                                         ("/airports/cities/30397", b"year=2019"), ("/airports/cities", b"year=2019"), ("/airports", b"year=2019")])
+def test_plain_city_pairs_and_other_pages_need_no_cookie(path, query):
+    from plugins.t100_guard import off_site_refusal
+    assert off_site_refusal({"path": path, "query_string": query, "headers": []}) is None
+
+
+@pytest.mark.parametrize("path", ["/t100/routes_by_year?origin=ATL&_hide_sql=1", "/airports/cities/30397/30194?a=ATL"])
+def test_a_browser_arriving_cold_gets_a_link_that_sets_the_cookie(ds, path):
+    r = helpers.get(ds, path + '&x="><script>alert(1)', {"accept": "text/html,*/*"})
     assert r.status_code == 403 and r.headers["content-type"].startswith("text/html")
-    assert 'href="/t100/routes_by_year?origin=ATL&amp;_hide_sql=1&amp;x=' in r.text
-    assert "<script>" not in r.text
+    assert 'href="' + path.replace("&", "&amp;") + "&amp;x=" in r.text
+    assert "t100_js=1" in r.text and "onclick" in r.text
+    assert "<script>alert" not in r.text
 
 
 @pytest.mark.parametrize("ext", [".json", ".csv"])
@@ -252,8 +269,51 @@ def test_an_export_arriving_cold_gets_plain_text(ds, ext):
 
 
 @pytest.mark.parametrize("path", ["/", "/airports/ATL", "/about", "/robots.txt"])
-def test_the_sites_own_pages_need_no_referrer(ds, path):
+def test_the_sites_own_pages_need_no_cookie(ds, path):
     assert helpers.get(ds, path).status_code != 403
+
+
+@pytest.mark.parametrize("path", ["/", "/airports/ATL", "/about", "/aircraft/makers", "/t100"])
+def test_every_page_sets_the_cookie_from_a_script_before_any_other_script_runs(ds, path):
+    r = get(ds, path)
+    head = r.text.split("</head>")[0]
+    assert 'document.cookie = "t100_js=1; path=/; max-age=31536000; SameSite=Lax"' in head
+
+
+def test_the_server_never_hands_the_cookie_out(ds):
+    for path in ("/", "/airports/ATL", "/t100/routes_by_year.json?origin=ATL"):
+        assert "t100_js" not in helpers.get(ds, path).headers.get("set-cookie", "")
+
+
+def test_refused_requests_do_not_take_a_slot(two_at_a_time):
+    import asyncio
+    from types import SimpleNamespace
+    from plugins.t100_guard import asgi_wrapper
+
+    async def run():
+        release = asyncio.Event()
+        statuses = []
+
+        async def app(scope, receive, send):
+            await release.wait()
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                statuses.append(message["status"])
+
+        guard = asgi_wrapper(SimpleNamespace(_t100_lookups=None))(app)
+        ask = lambda path, headers: guard({"type": "http", "path": path, "query_string": b"", "headers": headers}, None, send)
+        held = [asyncio.create_task(ask("/about", [])) for _ in range(2)]
+        await asyncio.sleep(0.05)
+        await ask("/t100/route.json", [(b"referer", b"http://localhost/")])  # both slots are taken, and it is still a 403, not a 503
+        refused = list(statuses)
+        release.set()
+        await asyncio.gather(*held)
+        return refused
+
+    assert asyncio.run(run()) == [403]
 
 
 def test_a_local_server_without_the_guard_setting_serves_data_to_anyone(ds, monkeypatch):
